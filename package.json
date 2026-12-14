@@ -1,0 +1,17 @@
+{
+  "name": "neo-zen-go",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tests/browser.js",
+    "start": "python3 -m http.server 8093 --bind 127.0.0.1 --directory public",
+    "test:effects": "node tests/effects.js",
+    "test:late": "node tests/late.js",
+    "test:views": "node tests/views.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  },
+  "type": "module"
+}

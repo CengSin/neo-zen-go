@@ -1,0 +1,348 @@
+import {N,points,group,score} from './go.js'
+
+import {Ritual} from './ritual.js'
+import {Influence} from './field.js'
+import {Mist,pressure} from './mist.js'
+
+import {camera,side,overhead} from './camera.js'
+import {Table} from './table.js'
+
+export const positions=side.grid,flatPositions=overhead.grid
+const tau=2*Math.PI
+const jade='#9bdabc'
+const atlas=new Image()
+atlas.src='dojo.jpg'
+const ebony=new Image()
+ebony.src='ebony.webp'
+function surface(w,h,k=1) {
+  const canvas=document.createElement('canvas')
+  canvas.width=w*k;canvas.height=h*k
+  const ctx=canvas.getContext('2d')
+  ctx.scale(k,k)
+  return ctx
+}
+function oval(c,x,y,a,b,fill,stroke,width=1) {
+  c.beginPath(); c.ellipse(x,y,a,b,0,0,tau)
+  if(fill) {c.fillStyle=fill;c.fill()}
+  if(stroke) {c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
+}
+function glow(c,x,y,w,h,color,alpha) {
+  c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(w,h)
+  const g=c.createRadialGradient(0,0,0,0,0,1)
+  g.addColorStop(0,color);g.addColorStop(.42,color+'77');g.addColorStop(1,color+'00')
+  c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+}
+// Ellipsoidal material samples retain the reflected soft boxes in the source.
+const materials=[null,[[505,356.4,18.5,12],[591.6,432,19.7,13.1],[422,309.5,17.6,11.2],[787,458.3,20,13.5]],
+ [[772.9,332.8,18.3,11.45],[547.8,380.3,19.3,12.9],[682.3,288.9,17.3,11.1],[541,459.3,20.1,13.9],[430.6,267.6,17.1,10.7]]]
+// Keep the soft-box reflections in material space. Project the upper and
+// lower parts of each stone separately so the lip recedes as the eye rises.
+const caps=[null,[],[]],lips=[]
+function cap(color,i) {
+  if(caps[color][i]) return caps[color][i]
+  const [u,v,w,b]=materials[color][i]
+  const c=surface(42,42,3)
+  c.translate(21,21)
+  oval(c,0,0,20,20,color===1?'#111317':'#bbb8b0')
+  c.clip()
+  c.drawImage(atlas,u-w,v-b,w*2,b*2,-20,-20,40,40)
+  const rim=c.createLinearGradient(0,-20,0,20)
+  rim.addColorStop(0,'#ffffff55');rim.addColorStop(.24,'#eeffff05');rim.addColorStop(.85,'#18090000');rim.addColorStop(1,'#25170644')
+  c.fillStyle=rim;c.fillRect(-20,-20,40,40)
+  c.scale(20,20)
+  const sheen=c.createRadialGradient(-.16,-.26,.08,0,0,1)
+  sheen.addColorStop(0,color===1?'#c6d9eb33':'#fffdf569')
+  sheen.addColorStop(.74,color===1?'#0a101731':'#ede4d81c')
+  sheen.addColorStop(.94,color===1?'#05090f77':'#675e4b30')
+  sheen.addColorStop(1,color===1?'#aab9bf99':'#fff4cf84')
+  c.fillStyle=sheen;c.fillRect(-1,-1,2,2)
+  return caps[color][i]=c.canvas
+}
+function lip(color) {
+  if(lips[color]) return lips[color]
+  const c=surface(42,42,2),g=c.createLinearGradient(1,0,41,0)
+  const colors=color===1?['#383637','#070809','#1b2025','#050507','#5b5043']:['#9f9383','#d4cbbb','#a79a83','#dcd4c1','#a49480']
+  colors.forEach((v,i)=>g.addColorStop(i/4,v))
+  oval(c,21,21,20,20,g,'#08090983',.65)
+  return lips[color]=c.canvas
+}
+function stone(c,view,p,color,lift=0) {
+  const a=view.grid[p]
+  const center=lift?view.project(a.worldX,a.worldY,5+lift):a.center
+  const {x,y,scale}=center
+  const i=(p+Math.floor(p/N)*3)%materials[color].length
+  const r=19.8*scale*(1+lift*.003),h=r*a.roundness
+  const rim=3.1*scale*view.cos
+  c.drawImage(lip(color),x-r,y-h+rim,2*r,2*h)
+  c.drawImage(cap(color,i),x-r,y-h,2*r,2*h)
+  c.globalAlpha*=color===1?.19:.32
+  const w=r*.57,b=h*(.36+.18*view.t)
+  c.drawImage(reflection,x-w-r*(.23*view.t+a.worldX/1200),y-b-h*(.38-.12*view.t),2*w,2*b)
+}
+function highlight() {
+  const c=surface(32,32,2)
+  glow(c,16,16,16,16,'#f4f7ff',1)
+  return c.canvas
+}
+const reflection=highlight()
+function contact() {
+  const c=surface(68,72,2)
+  glow(c,35,42,32,30,'#000000',.89)
+  glow(c,34,38,26,26,'#000000',.98)
+  oval(c,34,37,18.7,18.7,'#00000073')
+  return c.canvas
+}
+const shade=contact()
+function shadow(c,a) {
+  const {x,y,scale:s,slope}=a,h=s*slope
+  c.drawImage(shade,x-34*s,y-34*h,68*s,72*h)
+}
+function inspect(c,state,p,positions) {
+  const {stones,air}=group(state.board,p)
+  for(const s of stones) {
+    const {center:{x,y,scale},roundness}=positions[s]
+    oval(c,x,y,20*scale,20*scale*roundness,null,'#d5e6d285',1)
+  }
+  for(const a of air) {
+    const {x,y,slope}=positions[a]
+    oval(c,x,y,4.3,4.3*slope,air.size===1?'#ffb285':jade,'#0e231d',1.1)
+  }
+}
+
+// One short, low-contrast ripple on landing.
+function impact(c,state,u,level,positions) {
+  const {last,board,removed}=state
+  const a=positions[last],s=a.scale, white=board[last]===2
+  const shade=white?'#e3edea':'#0b1118'
+  const r=s*(18+Math.sqrt(u)*(removed.length>=4?98:48))
+  c.save()
+  c.globalAlpha=Math.sqrt(level)*(1-u)**2
+  const h=r*a.slope
+  oval(c,a.x,a.y,r,h,null,shade,1.6)
+  oval(c,a.x,a.y,r+3,h+3*a.slope,null,'#e0dbc35e',.85)
+  c.restore()
+}
+// A soft amber pinprick at each playable intersection.
+function spark() {
+  const c=surface(36,28,2)
+  glow(c,18,14,12,8,'#ffc676',.48)
+  oval(c,18,14,2.5,1.7,'#fff1c2')
+  return c.canvas
+}
+
+export class Scene {
+  constructor(stones,fx) {
+    this.pieces=stones
+    this.playfield=fx
+    this.view=side
+    this.phase=0
+    this.drawStone=(c,p,color,lift)=>{
+      const alpha=c.globalAlpha
+      stone(c,this.view,p,color,lift)
+      c.globalAlpha=alpha
+    }
+    this.hover=-1;this.intensity=.8
+    this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+    this.impact=null
+    this.ghost=surface(64,56,2)
+    this.spark=spark()
+    this.cover=0
+  }
+  setTier(tier) {
+    this.tier=tier
+    this.intensity=[0,.42,.8,1][tier]
+    this.dirty=true
+    if(!tier&&this.impact!==null) {
+      this.impact=null;this.paint()
+    }
+    if(this.aura) this.aura.dirty=true
+    if(this.ritual) this.ritual.dirty=true
+  }
+  get motion() {return !this.reducedMotion.matches}
+  get positions() {return this.view.grid}
+  setView(flat) {
+    this.target=Number(flat)
+    this.hover=-1
+    this.tick=performance.now()
+    if(!this.ritual.animated) this.advance(this.tick)
+  }
+  advance(now) {
+    const elapsed=Math.max(0,now-this.tick)
+    this.tick=now
+    const dir=this.target?1:-1
+    // Reversing mid-flight retraces the same arc without resetting the pose.
+    this.phase=this.ritual.animated?Math.min(1,Math.max(0,this.phase+dir*elapsed/1450)):this.target
+    const t=(1-Math.cos(Math.PI*this.phase))/2
+    this.view=t===1?overhead:t===0?side:camera(t)
+    this.table.position(this.view)
+    this.layout(t)
+    this.ritual.setView(this.positions)
+    if(this.state) this.paint()
+    this.dirty=true
+  }
+  async init(cue,flat,layout) {
+    await atlas.decode()
+    this.layout=layout
+    this.mist=null
+    this.ritual=new Ritual(this,positions,this.drawStone,cue)
+    this.aura=new Influence(document.getElementById('aura'))
+    this.table=new Table(atlas,ebony)
+    // Limit the frequently repainted layers to the footprint of the grid.
+    this.lights=document.getElementById('lights').getContext('2d')
+    this.stones=this.pieces.getContext('2d')
+    for(const ctx of [this.lights,this.stones]) {
+      ctx.canvas.width=1600;ctx.canvas.height=1200
+      ctx.setTransform(2,0,0,2,-480,-120)
+    }
+    this.fx=this.playfield.getContext('2d')
+    this.fx.canvas.width=1920;this.fx.canvas.height=1080
+    this.fx.scale(1.5,1.5)
+    this.phase=this.target=Number(flat)
+    this.tick=performance.now()
+    this.advance(this.tick)
+    const loop=now=>{
+      const moving=this.phase!==this.target
+      if(moving) this.advance(now)
+      this.ritual.frame(now)
+      if(this.state && (this.dirty || this.motion && this.cover<1 && this.state.passes<2 && (this.intensity || this.impact || this.hover!==-1)) && (!this.prev || now-this.prev>22 || this.dirty || this.impact!==null)) {
+        const surge=this.motion?Math.max(0,1-(now-this.ritual.shock)/2000):0
+        const tension=Math.max(this.ritual.tension,surge)
+        const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge)
+        if(refreshed||this.aura.dirty) this.aura.render(now,this.intensity,tension,this.motion)
+        if(this.mist&&(refreshed||moving)) this.paintLights(this.motion?now/1000:0)
+        if(this.dirty||this.impact!==null) this.frame(now)
+        this.prev=now;this.dirty=false
+      }
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      this.mist=new Mist()
+      this.mist.update(this.base,this.winner,this.density)
+      this.dirty=true
+    }))
+  }
+  hit(clientX,clientY) {
+    const rect=this.playfield.getBoundingClientRect()
+    const x=(clientX-rect.left)*1280/rect.width,y=(clientY-rect.top)*720/rect.height
+    return this.view.hit(x,y)
+  }
+  update(state,impact,territory,dead,base,winner,legal) {
+    this.lights.clearRect(0,0,1280,720)
+    this.lights.canvas.style.opacity=0
+    this.lit=false
+    this.clearMist=territory||!legal
+    this.legal=legal??[]
+    this.density=pressure(base,state.move,legal?.length??points.length-base.occupied)
+    this.state=state;this.territory=territory;this.dead=dead
+    this.landed=false
+    this.impact=impact&&state.last>=0&&this.ritual.animated?performance.now():null
+    this.hover=-1;this.dirty=true
+    this.base=base;this.winner=winner
+    this.mist?.update(base,winner,this.density)
+    this.paint()
+  }
+  setCover(value) {
+    this.cover=value
+    this.dirty=true
+  }
+  // Keep the last playable position visible until the fog has closed.
+  async envelop(winner) {
+    this.hover=-1
+    this.legal=[]
+    this.mist?.update(this.base,winner,this.density)
+    if(!this.motion||!this.intensity) return
+    const start=performance.now()
+    await new Promise(resolve=>{
+      const advance=now=>{
+        this.setCover(Math.max(0,Math.min(1,(now-start)/1400)))
+        // Leave at least one fully opaque frame before showing the imprint.
+        if(now-start<1540) requestAnimationFrame(advance)
+        else requestAnimationFrame(resolve)
+      }
+      requestAnimationFrame(advance)
+    })
+  }
+  paintLights(t) {
+    const c=this.lights
+    const density=Math.min(this.density,this.mist.density)
+    if(this.clearMist || !this.intensity || this.cover || density<=.49 || !this.legal.length) {
+      if(this.lit) {
+        c.clearRect(0,0,1280,720)
+        c.canvas.style.opacity=0
+      }
+      this.lit=false
+      return
+    }
+    if(!this.lit) c.canvas.style.opacity=1
+    this.lit=true
+    c.clearRect(0,0,1280,720)
+    const strength=Math.min(1,(density-.49)*4.2)*Math.sqrt(this.intensity)
+    for(const p of this.legal) {
+      const {x,y,scale,slope}=this.positions[p]
+      const pulse=this.motion?(.5+.5*Math.sin(t*(1.65+p%9*.085)+p*2.37))**2:.5
+      const s=scale*(.9+.18*pulse)
+      c.globalAlpha=strength*(.28+.29*pulse)
+      c.drawImage(this.spark,x-18*s,y-21*s*slope,36*s,42*s*slope)
+    }
+    c.globalAlpha=1
+  }
+  paint() {
+    const c=this.stones,{board,last}=this.state
+    c.clearRect(0,0,1280,720)
+    for(const p of points) if(board[p]) shadow(c,this.positions[p])
+    for(const p of points) if(board[p] && (this.impact===null||p!==last||this.landed)) {
+      c.globalAlpha=this.dead.has(p)?.28:1
+      this.drawStone(c,p,board[p]);c.globalAlpha=1
+    }
+    if(this.territory) {
+      const {owner}=score(board,this.dead)
+      if(this.state.passes<2 && (!board.includes(1)||!board.includes(2))) return
+      for(const p of points) if(owner[p] && (!board[p]||this.dead.has(p))) {
+        const {x,y,slope}=this.positions[p],h=slope*4
+        c.fillStyle=owner[p]===1?'#06090c':'#f5efe0'
+        c.strokeStyle='#cab791';c.lineWidth=.8
+        c.fillRect(x-4,y-h,8,2*h);c.strokeRect(x-4,y-h,8,2*h)
+      }
+    }
+  }
+  frame(now) {
+    const c=this.fx, {board,last}=this.state
+    const marker=!this.cover && last!==null && last!==-1
+    if(this.hasGuides) c.clearRect(0,0,1280,720)
+    this.hasGuides=marker||this.impact!==null||this.hover!==-1
+    this.playfield.style.opacity=this.hasGuides?1:0
+    if(!this.hasGuides) return
+    const intensity=this.territory?0:this.intensity
+    if(this.impact!==null) {
+      const ms=now-this.impact
+      if(ms<135) {
+        this.landed=false
+        this.drawStone(c,last,board[last],37*(1-(ms/135)**2))
+      } else {
+        if(!this.landed) {this.landed=true;this.paint()}
+        const u=(ms-135)/950
+        if(u>1) this.impact=null
+        else if(intensity) impact(c,this.state,u,intensity,this.positions)
+      }
+    }
+    if(marker && (this.impact===null||this.landed)) {
+      const {center:{x,y},roundness}=this.positions[last]
+      oval(c,x,y,4.5,4.5*roundness,null,board[last]===1?'#fff0b9':'#784c2b',1.3)
+    }
+    const p=this.hover
+    if(p!==-1 && !this.territory) {
+      if(board[p]) inspect(c,this.state,p,this.positions)
+      else {
+        const {x,y,scale,slope}=this.positions[p]
+        if(!this.illegal) {
+          const g=this.ghost
+          g.clearRect(0,0,64,56)
+          g.save();g.translate(32-x,28-y);this.drawStone(g,p,this.state.turn);g.restore()
+          c.save();c.globalAlpha=.51;c.drawImage(g.canvas,x-32,y-28,64,56);c.restore()
+        }
+        oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#efa785':jade,1.45)
+      }
+    }
+  }
+}

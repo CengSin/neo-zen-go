@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1114">
+<title>十三路围棋 · 云墨道场</title>
+<link rel="preload" as="font" href="verdict.ttf" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="dojo.jpg" fetchpriority="high">
+<link rel="modulepreload" href="main.js">
+<link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="camera.js">
+<link rel="modulepreload" href="table.js">
+<link rel="modulepreload" href="advisor.js">
+<link rel="modulepreload" href="go.js">
+<link rel="modulepreload" href="mist.js">
+<link rel="modulepreload" href="field.js">
+<link rel="modulepreload" href="ritual.js">
+<link rel="modulepreload" href="events.js">
+<link rel="modulepreload" href="sound.js">
+<link rel="preload" as="image" href="ebony.webp">
+<link rel="preload" as="image" href="mountains.webp" fetchpriority="low">
+</head>
+<body>
+<main id="room">
+  <canvas id="back" width="432" height="246" aria-hidden="true"></canvas>
+  <div id="stage" class="projection">
+    <div id="foot" class="face"></div>
+    <canvas id="slate"></canvas>
+    <div id="ember" aria-hidden="true"></div>
+    <div id="fascia" class="face"></div>
+    <canvas id="trim"></canvas>
+    <div id="edge" class="face"></div>
+    <canvas id="base"></canvas>
+    <canvas id="aura" width="720" height="720" aria-hidden="true"></canvas>
+    <canvas id="pieces"></canvas>
+  </div>
+  <canvas id="vapor" width="432" height="246" aria-hidden="true"></canvas>
+  <div id="guides" class="projection">
+    <canvas id="lights" width="1600" height="1200" aria-hidden="true"></canvas>
+    <canvas id="playfield" aria-label="十三路棋盘，点击落子，方向键选择交叉点，回车确认" tabindex="0"></canvas>
+  </div>
+  <div id="hud">
+    <div id="match"><span id="matchType">人机对弈</span> · 十三路</div>
+    <header class="glass">
+      <div class="counter">第 <strong id="move">0</strong> 手</div>
+      <i></i>
+      <div class="player" id="black"><span class="bead"></span><div><em>黑棋 · 你</em><small><span id="bc">00:00</span>　提子 <b id="bTaken">0</b></small></div></div>
+      <div class="player" id="white"><span class="bead pearl"></span><div><em>白棋 · 电脑</em><small><span id="wc">00:00</span>　提子 <b id="wTaken">0</b></small></div></div>
+      <i></i><div class="stat">贴目<strong>6.5</strong></div>
+    </header>
+    <aside id="bowls" class="glass">
+      <button id="blackBowl" aria-label="黑棋提子"></button><hr><button id="whiteBowl" aria-label="白棋提子"></button>
+    </aside>
+    <div id="dock" class="glass" role="group" aria-label="视角、势场与音效">
+      <button id="camera" disabled aria-label="切换到 2D 俯视">2D</button>
+      <i></i>
+      <button id="influence" aria-label="势场" aria-pressed="false">势场</button>
+      <i></i><button id="mix" aria-label="音效与动效" aria-haspopup="dialog">设置</button>
+      <button id="mute" aria-label="静音" aria-pressed="false"></button>
+    </div>
+    <div id="message" role="status"></div>
+    <nav id="controls" class="glass" aria-label="对局操作">
+      <button id="modes" aria-label="新局"><span>新局</span></button>
+      <button id="undo" aria-label="悔棋"><span>悔棋</span></button>
+      <button id="pass" aria-label="停一手"><span>停一手</span></button>
+      <i></i>
+      <button id="demo" aria-label="自动演武"><span>演武</span></button>
+      <button id="menu" aria-label="更多"><span>更多</span></button>
+    </nav>
+    <nav id="replay" class="glass" aria-label="复盘" hidden>
+      <button id="first">初始</button><button id="prev">上一手</button>
+      <button id="next">下一手</button><button id="last">末手</button>
+      <button id="exitReplay">返回结果</button>
+    </nav>
+  </div>
+  <canvas id="ritual" aria-hidden="true"></canvas>
+  <button id="show" aria-label="显示界面" hidden></button>
+  <dialog id="judgement" aria-labelledby="glyph outcome" aria-describedby="perspective detail">
+    <svg width="0" height="0" aria-hidden="true">
+      <filter id="dryBrush" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency=".055 .19" numOctaves="4" seed="12" result="grain"/>
+        <feDisplacementMap in="SourceGraphic" in2="grain" scale="8" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </svg>
+    <div id="imprint">
+      <strong id="glyph"></strong>
+      <span aria-hidden="true">云<br>墨</span>
+    </div>
+    <div id="ruling"><span id="perspective"></span><b id="outcome"></b></div>
+    <p id="detail"></p>
+    <div class="choices"><button id="again"></button><button id="playback">复盘</button></div>
+    <div class="choices secondary"><button id="inspect" autofocus>查看棋盘</button><button id="correct">校正死子</button></div>
+  </dialog>
+  <dialog id="panel" class="glass"><button id="close" aria-label="关闭">×</button><h2></h2><div id="content"></div></dialog>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

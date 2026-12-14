@@ -1,0 +1,12 @@
+node_modules/
+.env*
+*.key
+*.pem
+.DS_Store
+test-results/
+
+# Local chat attachments and credentials
+.cc-connect/
+.npmrc
+*.p12
+*.pfx

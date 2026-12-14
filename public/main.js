@@ -1,0 +1,509 @@
+import {moveEvents,tension} from './events.js'
+import {EffectsAudio} from './sound.js'
+import {evaluate} from './advisor.js'
+import {start,play,group,score,settled,moveOptions,trappedStones,verdict,chooseMove,BLACK,WHITE,PASS,coord} from './go.js'
+import {Scene} from './scene.js'
+import {frame,overheadScale} from './camera.js'
+const $=id=>document.getElementById(id)
+const paths={
+  influence:'M2 15q4-7 9-3t11-4M3 20q4-7 9-3t9-3M4 8q4-6 9-3t7-1',
+  topDown:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
+  perspective:'M12 2 2 7.5v9L12 22l10-5.5v-9ZM2 7.5 12 13l10-5.5M12 13v9',
+  mix:'M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  mute:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+  muted:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6',
+  pass:'M3 12h17m-6-6 6 6-6 6',
+  undo:'M9 4 3 10l6 5M4 10h11a5 5 0 1 1 0 10h-3',
+  modes:'M4 3h4a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5q0-2 1-2Zm11 0h4q2 0 2 2v3q0 2-2 2h-4q-2 0-2-2V5q0-2 2-2ZM5 14h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2v-3q0-2 2-2Zm10 0h4q2 0 2 2v3q0 2-2 2h-4q-2 0-2-2v-3q0-2 2-2Z',
+  demo:'M3 5h12q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V7q0-2 2-2ZM17 10l6-4v12l-6-4Z',
+  pause:'M7 5v14M17 5v14',
+  menu:'M3 6h18M3 12h18M3 18h18',
+  view:'M1.5 12q10.5-14 21 0-10.5 14-21 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
+}
+function icon(id,key=id) {
+  const b=$(id)
+  b.querySelector('svg')?.remove()
+  b.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[key]+'"/></svg>')
+}
+for(const id in paths) if($(id)) icon(id)
+icon('show','view')
+for(const b of document.querySelectorAll('button[aria-label]')) b.title=b.ariaLabel
+
+const field=$('playfield'),panel=$('panel'),scene=new Scene($('pieces'),field)
+const judgement=$('judgement'), room=$('room')
+const preferences='neo-zen-settings-v1'
+const settings={tier:2,volume:65,flat:false,mute:false,field:false}
+const tiers=['关','低','中','高']
+try {
+  const stored=JSON.parse(localStorage.getItem(preferences))??{}
+  for(const key of ['flat','mute','field']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
+  if(stored.fx===false) settings.mute=true
+  if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
+  if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
+} catch {}
+const audio=new EffectsAudio(settings)
+scene.setTier(settings.tier)
+let replay=null
+let history=[start()],mode='cpu',review=false,finished=false,auto=false,backup,analysis=false
+let dead=new Set(),zoom=1.3,flatZoom=1,task,toastTimer,immersed=false
+const current=()=>history.at(replay??-1), color=c=>c===BLACK?'黑':'白'
+const modeName=()=>auto?'自动演武':mode==='cpu'?'人机对弈 · 你执黑':'本地双人'
+const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
+const storage='neo-zen-local-v1'
+function save() {
+  if(auto||replay!==null) return
+  try { localStorage.setItem(storage,JSON.stringify({history,mode,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
+}
+function restore() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(storage))
+    if(saved?.history?.at(-1)?.board?.length===169) {
+      // Migrate the old untouched demo without discarding actual games.
+      if(saved.history.length===1 && saved.history[0].diagram && !saved.explicitDiagram) return
+      history=saved.history;mode=saved.mode;finished=saved.finished
+      dead=new Set(saved.dead);review=(saved.review||current().passes>=2)&&!finished
+    }
+  } catch {}
+}
+const projections=[$('stage'),$('guides')]
+let framing
+function layout() {
+  const w=innerWidth,h=innerHeight,mobile=w/h<=1.25
+  if(mobile && zoom>1.3) zoom=1.3
+  const ui=Math.min(w/1280,h/720),z=zoom/1.2
+  room.style.setProperty('--ui',ui)
+  const sx=mobile?Math.min(w/805,h/755)*z:ui*z
+  const sy=mobile?Math.min(sx*1.44,h/(immersed?610:710)*z):sx
+  const top=immersed?8:mobile?$('dock').getBoundingClientRect().bottom+12:98*ui
+  const bottom=immersed?8:mobile?h-$(replay===null?'controls':'replay').getBoundingClientRect().top+12:88*ui
+  const shift=mobile?(top-bottom)/2:0
+  const available=mobile?h-top-bottom:h-2*Math.max(top,bottom)
+  const fit=Math.min(w-12,available)/(2*frame*overheadScale)*flatZoom
+  framing={sx,sy,fit,shift}
+  compose(scene.view.t)
+}
+function compose(t) {
+  const {sx,sy,fit,shift}=framing
+  const scale=sx*(1-t)+fit*t
+  // Release the portrait stretch as the viewing angle steepens.
+  const height=scale+(sy-sx)*(1-t)**3
+  const pose='translate(-50%,calc(-50% + '+(shift*t)+'px)) scale('+scale+','+height+')'
+  for(const layer of projections) layer.style.transform=pose
+}
+function cameraLabel() {
+  const button=$('camera')
+  room.classList.toggle('flat',settings.flat)
+  button.textContent=settings.flat?'3D':'2D'
+  button.ariaLabel=button.title=settings.flat?'切换到 3D 斜视':'切换到 2D 俯视'
+  icon('camera',settings.flat?'perspective':'topDown')
+}
+function switchCamera() {
+  settings.flat=!settings.flat
+  cameraLabel()
+  layout()
+  scene.setView(settings.flat)
+  preferencesChanged()
+}
+cameraLabel()
+layout()
+addEventListener('resize',()=>{layout();scene.dirty=true;scene.ritual?.resize();if(scene.mist)scene.mist.refresh=true})
+function toast(text,ms=1700) {
+  clearTimeout(toastTimer)
+  $('message').textContent=text
+  $('message').classList.toggle('visible',!!text)
+  if(ms) toastTimer=setTimeout(status,ms)
+}
+function status() {
+  if(replay!==null) toast('复盘 · 第 '+current().move+' 手',0)
+  else if(review) toast('点棋子校正死子，再确认',0)
+  else if(finished) toast('终局 · '+result(),0)
+  else if(auto) toast('演武中',0)
+  else if(analysis) toast('围空预览',0)
+  else toast('',0)
+}
+function result() {
+  return verdict(score(current().board,dead).total).result
+}
+function updateClock() {
+  const s=current()
+  for(const [id,c] of [['b',BLACK],['w',WHITE]]) {
+    $(id+'c').textContent=clock(s.clocks[c])
+    $(id+'Taken').textContent=s.taken[c]-scene.ritual.pending(c)
+  }
+}
+function draw(impact=false) {
+  const s=current(),playingBack=replay!==null
+  $('controls').hidden=playingBack
+  $('replay').hidden=!playingBack
+  if(settings.flat) layout()
+  if(playingBack) {
+    $('first').disabled=$('prev').disabled=replay===0
+    $('last').disabled=$('next').disabled=replay===history.length-1
+  }
+  $('move').textContent=s.move
+  $('black').classList.toggle('active',s.turn===1)
+  $('white').classList.toggle('active',s.turn===2)
+  $('matchType').textContent=auto?'自动演武':mode==='cpu'?'人机对弈':'本地双人'
+  $('black').querySelector('em').textContent=auto?'黑棋 · 电脑':mode==='cpu'?'黑棋 · 你':'黑棋 · 棋手一'
+  $('white').querySelector('em').textContent=auto||mode==='cpu'?'白棋 · 电脑':'白棋 · 棋手二'
+  $('demo').querySelector('span').textContent=auto?'暂停':'演武'
+  $('pass').querySelector('span').textContent=review?'确认':finished?'终局':'停一手'
+  $('pass').ariaLabel=$('pass').title=review?'确认计分':finished?'查看结果':'停一手'
+  icon('pass')
+  if(review) $('pass').querySelector('path').setAttribute('d','M3 12l6 6 12-12')
+  $('demo').classList.toggle('on',auto);icon('demo',auto?'pause':'demo')
+  $('demo').ariaLabel=$('demo').title=auto?'暂停演武，返回原局':'自动演武'
+  const base=evaluate(s)
+  const {total}=score(s.board,dead)
+  const ending=(review||finished)&&!playingBack
+  const options=ending||playingBack?null:moveOptions(history)
+  scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
+    finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal)
+  const heat=options?tension(base.chains,options.ko):0
+  scene.ritual.setPosition(options?.ko??[],heat)
+  updateField()
+  if(impact) scene.ritual.trigger(moveEvents(history,base.chains))
+  updateClock()
+  status();save();schedule()
+}
+for(const event of ['pointerdown','keydown','click'])
+  document.addEventListener(event,()=>audio.unlock(),{capture:true})
+function cue(name,e={}) {
+  if(name==='bowl') {
+    updateClock()
+    if(scene.ritual.animated) {
+      const bowl=$(e.color===BLACK?'blackBowl':'whiteBowl')
+      bowl.classList.remove('arrival')
+      void bowl.offsetWidth
+      bowl.classList.add('arrival')
+      $(e.color===BLACK?'bTaken':'wTaken').animate([
+        {transform:'scale(1)'},{transform:'translateY(-2px) scale('+(1+.3*scene.intensity)+')',color:'#ffda8c'},
+        {transform:'scale(1)'}],360)
+    }
+  }
+  const played=audio.cue(name,e)
+  document.dispatchEvent(new CustomEvent('zen:cue',{detail:{name,played,color:e.color,count:e.removed?.length}}))
+}
+function cancelEffects() {
+  scene.ritual.clear()
+  audio.reset()
+  for(const el of document.querySelectorAll('.arrival')) el.classList.remove('arrival')
+}
+export function diagnostics() {
+  return {tier:scene.tier,tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
+    paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
+    pool:audio.pool.length,field:scene.aura.visible}
+}
+function schedule() {
+  clearTimeout(task)
+  if(panel.open||judgement.open||review||finished) return
+  if(auto||mode==='cpu'&&current().turn===WHITE) {
+    task=setTimeout(()=>{
+      if(document.hidden) {schedule();return}
+      makeMove(chooseMove(history),true)
+    },auto?1540:790)
+  }
+}
+function makeMove(p,computer=false) {
+  if(finished||review) return
+  const s=current()
+  if(!computer && (auto||mode==='cpu'&&s.turn===WHITE)) return toast(auto?'请先暂停演武':'白棋思考中')
+  const next=play(s,p,history)
+  if(next.error) {
+    if(next.ko) cue('forbidden')
+    return toast(next.error)
+  }
+  analysis=false
+  history.push(next)
+  if(next.passes===2) {
+    dead=trappedStones(history)
+    return finish()
+  }
+  draw(p!==PASS)
+  if(p!==PASS && settled(next.board)) return finish()
+  if(p===PASS) toast(color(s.turn)+'棋停一手')
+  else if(next.removed.length) toast(color(s.turn)+'棋提 '+next.removed.length+' 子',1050)
+}
+async function finish() {
+  finished=true
+  clearTimeout(task)
+  clearTimeout(toastTimer)
+  save()
+  const {owner,total}=score(current().board,dead)
+  room.inert=true
+  $('move').textContent=current().move
+  scene.hover=-1;scene.legal=[];scene.dirty=true
+  scene.aura.update(scene.base,false)
+  scene.ritual.setPosition([],0)
+  toast('终局 · 数子',0)
+  await scene.ritual.count(owner,current().board.map((c,i)=>c&&!dead.has(i)))
+  room.classList.add('covering')
+  await scene.envelop(Math.sign(total[1]-total[2]))
+  room.inert=false
+  room.classList.remove('covering')
+  draw()
+  tally()
+}
+function undo() {
+  if(auto) return toggleDemo()
+  if(history.length===1) return toast('已到起始局面')
+  cancelEffects()
+  do {history.pop()} while(mode==='cpu'&&current().turn===WHITE&&history.length>1)
+  analysis=finished=review=false;dead.clear()
+  draw()
+}
+function reset(diagram,kind) {
+  cancelEffects()
+  auto=false;backup=null;mode=kind
+  analysis=finished=review=false;dead.clear();history=[start(diagram)]
+  draw();toast(modeName())
+}
+function toggleDemo() {
+  cancelEffects()
+  if(!auto) {
+    backup={history,mode,review,finished,dead,analysis}
+    history=[start(true)];dead=new Set();review=finished=analysis=false;auto=true
+  } else {
+    ;({history,mode,review,finished,dead,analysis}=backup)
+    auto=false;backup=null
+  }
+  draw()
+}
+function openPanel(title,desc,items=[]) {
+  clearTimeout(task)
+  panel.querySelector('h2').textContent=title
+  const content=$('content')
+  content.replaceChildren()
+  if(desc) {const p=document.createElement('p');p.innerHTML=desc;content.append(p)}
+  for (const [label,note,fn,primary] of items) {
+    const button=document.createElement('button')
+    button.textContent=label
+    if(note) {const b=document.createElement('span');b.textContent=note;button.append(b)}
+    if(primary) button.className='primary'
+    button.onclick=()=>{panel.close();fn()}
+    content.append(button)
+  }
+  if(!panel.open) panel.showModal()
+}
+function newGame(diagram,kind) {
+  const begin=()=>reset(diagram,kind)
+  if(!(backup?.finished??finished) && (backup?.history||history).length>1)
+    openPanel('开始新局','当前对局的进度会被替换。',[['继续原局','',()=>{}],['开始新局','',begin,true]])
+  else begin()
+}
+function modes() {
+  openPanel('新局','',[
+    ['人机对弈','空盘 · 执黑先行',()=>newGame(false,'cpu'),true],
+    ['本地双人','空盘 · 黑白轮流',()=>newGame(false,'local')],
+    ['人机续弈','第 84 手',()=>newGame(true,'cpu')],
+    ['双人续弈','第 84 手',()=>newGame(true,'local')]])
+}
+function tally() {
+  const {total}=score(current().board,dead)
+  const detail='黑棋 '+total[1]+'　白棋 '+total[2]+'（含贴目）'
+  if(review) {
+    openPanel('校正计分',detail+'<br>已标记 '+dead.size+' 枚死子。',[
+      ['继续标记','点击整组标记',()=>{}],
+      ['确认结果',result(),()=>{finished=true;review=false;draw();tally()},true],
+      ['继续对局',current().passes?'撤回停着':'撤回落子',undo]])
+    return
+  }
+  const {glyph,result:outcome}=verdict(total)
+  judgement.dataset.glyph=glyph
+  $('glyph').textContent=glyph
+  $('outcome').textContent=outcome
+  $('perspective').textContent=auto?'演武 · 黑方':mode==='cpu'?'你执黑':'棋手一 · 黑方'
+  $('detail').textContent=detail
+  $('correct').textContent='校正死子'+(dead.size?'（'+dead.size+'）':'')
+  $('correct').hidden=auto
+  $('again').textContent=auto?'返回原局':'再来一局'
+  if(scene.intensity) {
+    scene.setCover(1)
+    room.classList.add('covered')
+  }
+  if(!judgement.open) judgement.showModal()
+}
+function uncover() {
+  room.classList.remove('covered')
+  scene.setCover(0)
+}
+judgement.addEventListener('cancel',uncover)
+function showReplay(index) {
+  replay=index===null?null:Math.max(0,Math.min(history.length-1,index))
+  if(immersed) toggleView()
+  draw()
+  if(replay===null) tally()
+}
+for(const [id,fn] of Object.entries({
+  again:()=>auto?toggleDemo():reset(current().diagram,mode),
+  playback:()=>showReplay(0),
+  correct:()=>{review=true;finished=false;draw()},
+  inspect:()=>{}
+})) $(id).onclick=()=>{judgement.close();uncover();fn()}
+$('first').onclick=()=>showReplay(0)
+$('prev').onclick=()=>showReplay(replay-1)
+$('next').onclick=()=>showReplay(replay+1)
+$('last').onclick=()=>showReplay(history.length-1)
+$('exitReplay').onclick=()=>showReplay(null)
+function info() {
+  const s=current()
+  openPanel('对局信息',modeName()+'　·　第 '+s.move+' 手<br>黑棋用时 '+clock(s.clocks[1])+'　提 '+s.taken[1]+' 子<br>白棋用时 '+clock(s.clocks[2])+'　提 '+s.taken[2]+' 子<br>白贴 6.5 目　·　'+(finished?result():review?'计分中':'轮到'+color(s.turn)+'棋')+
+    (s.diagram?'<br>从第 84 手开始。':''))
+}
+function help() {
+  openPanel('玩法','点击落子，悬停或长按预览。点棋子查看气口。「禁」表示当前不能回提。<br>势场用墨色和冰青显示黑白影响范围，金线勾勒边缘。右上角可切换 2D 俯视与 3D 斜视，设置里可调音量与动效。<br>禁自杀与全局同形。微光提示可落子的空位。“更多”里可切换围空预览。<br>双方连续停手，或全盘只剩一两点的小眼且各组均有两眼时，自动结算。可校正死子。子空合计，白贴 6.5 目。<br>空格停一手，U 悔棋，Esc 返回。')
+}
+function menu() {
+  const items=[
+    ['缩放与特效',(settings.flat?flatZoom:zoom).toFixed(1)+'× · '+tiers[settings.tier],effects],
+    ['沉浸模式','',toggleView],
+    ['对局信息','',info],
+    ['玩法','',help]]
+  if(!finished&&!review) items.unshift([analysis?'收起围空':'围空预览','',()=>{analysis=!analysis;draw()}])
+  openPanel('更多','',items)
+}
+function toggleView() {
+  immersed=!immersed;room.classList.toggle('immersed',immersed);$('show').hidden=!immersed
+  layout()
+}
+function updateField() {
+  const enabled=!scene.territory
+  $('influence').disabled=!enabled
+  $('influence').setAttribute('aria-pressed',enabled&&settings.field)
+  scene.aura.update(scene.base,enabled&&settings.field)
+  scene.dirty=true
+}
+function preferencesChanged() {
+  audio.apply()
+  $('mute').setAttribute('aria-pressed',settings.mute)
+  icon('mute',settings.mute||!settings.volume?'muted':'mute')
+  try {localStorage.setItem(preferences,JSON.stringify(settings))} catch {}
+}
+function effects() {
+  openPanel('音效与动效','')
+  const content=$('content')
+  function buttons(names,selected,select) {
+    const row=document.createElement('div')
+    row.className='levels'
+    function refresh() {
+      Array.from(row.children).forEach((el,i)=>el.setAttribute('aria-pressed',selected(i)))
+    }
+    names.forEach((name,i)=>{
+      const el=document.createElement('button')
+      el.textContent=name
+      el.onclick=()=>{select(i);refresh();preferencesChanged()}
+      row.append(el)
+    })
+    content.append(row);refresh()
+  }
+  function slider(name,min,max,step,value,unit,change) {
+    const label=document.createElement('label'),input=document.createElement('input')
+    Object.assign(input,{type:'range',min,max,step,value})
+    input.setAttribute('aria-label',name)
+    label.append(name+'　'+input.value+unit,input)
+    input.oninput=()=>{change(+input.value);label.firstChild.nodeValue=name+'　'+input.value+unit}
+    content.append(label)
+  }
+  buttons(['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)})
+  slider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()})
+  content.append('动效强度')
+  buttons(tiers,i=>scene.tier===i,i=>{settings.tier=i;scene.setTier(i)})
+  if(settings.flat) slider('视角缩放',.75,1,.05,flatZoom,'×',v=>{flatZoom=v;layout()})
+  else slider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
+}
+const actions={camera:switchCamera,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
+  influence:()=>{
+    settings.field=!settings.field
+    updateField();preferencesChanged()
+    if(settings.field) cue('field')
+  },
+  mix:effects,mute:()=>{settings.mute=!settings.mute;preferencesChanged()},
+  demo:toggleDemo,close:()=>panel.close(),
+  pass:()=>review||finished?tally():makeMove(PASS),
+}
+for(const [id,fn] of Object.entries(actions)) $(id).onclick=fn
+panel.addEventListener('close',schedule)
+panel.addEventListener('click',e=>{const r=panel.getBoundingClientRect()
+  if(e.target===panel && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom))panel.close()})
+function select(p) {
+  if(p<0||replay!==null) return
+  const s=current()
+  if(finished) return tally()
+  if(review) {
+    if(!s.board[p]) return tally()
+    const remove=dead.has(p)
+    for(const i of group(s.board,p).stones) remove?dead.delete(i):dead.add(i)
+    draw();return
+  }
+  if(s.board[p]) {
+    hover(p)
+    toast(coord(p)+'　'+color(s.board[p])+'棋 · '+group(s.board,p).air.size+' 气')
+  } else makeMove(p)
+}
+function hover(p) {
+  if(!scene.state) return
+  if(review||finished||auto||(mode==='cpu'&&current().turn===WHITE)) p=-1
+  if(scene.hover===p) return
+  scene.hover=p;scene.dirty=true
+  scene.illegal=p>=0&&!current().board[p]&&!scene.legal.includes(p)
+  field.style.cursor=p<0?'default':'pointer'
+}
+function bindBoard(el,hit) {
+  let press=null,skipClick=false
+  el.oncontextmenu=e=>e.preventDefault()
+  el.onpointerdown=e=>{
+    if(!e.isPrimary)return
+    skipClick=false
+    const p=hit(e)
+    hover(p)
+    if(e.pointerType==='touch') press={at:performance.now(),p}
+  }
+  el.onpointermove=e=>{
+    if(e.pointerType==='touch'&&!press)return
+    const p=hit(e)
+    if(press&&p!==press.p)skipClick=true
+    hover(p)
+  }
+  el.onpointerup=e=>{
+    if(press && performance.now()-press.at>350)skipClick=true
+    press=null
+  }
+  el.onpointercancel=()=>{press=null;skipClick=true;hover(-1)}
+  el.onpointerleave=e=>{if(e.pointerType!=='touch')hover(-1)}
+  el.onclick=e=>{if(!skipClick)select(hit(e))}
+}
+bindBoard(field,e=>scene.hit(e.clientX,e.clientY))
+document.addEventListener('keydown',e=>{
+  if(room.inert||panel.open||judgement.open) return
+  if(replay!==null) {
+    if(e.key==='Escape') showReplay(null)
+    if(e.key==='ArrowLeft') showReplay(replay-1)
+    if(e.key==='ArrowRight') showReplay(replay+1)
+    return
+  }
+  if(e.key==='Escape') {if(immersed)toggleView();else if(auto)toggleDemo();else menu();return}
+  if(e.target.tagName==='BUTTON' && ['Enter',' '].includes(e.key))return
+  if(e.key==='u') undo()
+  if(e.key===' '&&!e.repeat) actions.pass()
+  const dir={ArrowUp:-13,ArrowDown:13,ArrowLeft:-1,ArrowRight:1}[e.key]
+  if(dir) {e.preventDefault();hover(scene.hover<0?84:Math.max(0,Math.min(168,scene.hover+dir)))}
+  if(e.key==='Enter')select(scene.hover)
+})
+await scene.init(cue,settings.flat,compose)
+$('camera').disabled=false
+preferencesChanged()
+restore();draw()
+if(finished) tally()
+setInterval(()=>{
+  if(!panel.open&&!document.hidden&&!finished&&!review) {
+    const s=current();s.clocks[s.turn]++;updateClock()
+    if(s.clocks[s.turn]%15===0 && history.length>1) save()
+  }
+},1000)
+window.addEventListener('pagehide',()=>{
+  try {
+    const stored=JSON.parse(localStorage.getItem(storage))
+    if(history.length>1 && stored?.history?.length===history.length &&
+      stored.history.every((s,i)=>s.last===history[i].last && s.diagram===history[i].diagram)) save()
+  } catch {}
+})

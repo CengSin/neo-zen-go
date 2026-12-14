@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" preserveAspectRatio="none">
+ <defs>
+  <filter id="ink" x="-6%" width="112%" y="-20%" height="140%">
+   <feTurbulence baseFrequency=".014 .09" numOctaves="4" seed="38" result="t"/>
+   <feDisplacementMap in="SourceGraphic" in2="t" scale="42" xChannelSelector="G" yChannelSelector="R"/>
+  </filter>
+ </defs>
+ <g fill="#010303" filter="url(#ink)">
+  <path opacity=".52" d="M75 106Q300 15 706 91L605 94L764 134L598 156L684 215L490 200L290 235L102 201L203 165L30 171Z"/>
+  <path d="M143 93Q310 100 460 52L438 66L667 66L570 89L718 91L577 115L752 119L688 135L738 145L636 171L687 175L572 183L655 201L431 226L452 243L262 223L127 229L240 209L63 202L144 177L37 183L99 158L55 156L237 116L105 125Z"/>
+  <path opacity=".7" d="M124 236Q360 236 588 202L480 232L293 254ZM231 82L521 39L365 78ZM38 141L261 90L109 132ZM545 101L785 81L615 110Z"/>
+ </g>
+ <g fill="#040505" opacity=".85">
+  <circle cx="117" cy="120" r="5"/><circle cx="80" cy="139" r="2"/><circle cx="665" cy="200" r="3"/>
+  <circle cx="675" cy="198" r="1"/><circle cx="208" cy="220" r="7"/><circle cx="172" cy="242" r="3"/>
+ </g>
+</svg>
