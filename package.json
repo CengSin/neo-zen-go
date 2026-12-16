@@ -8,7 +8,8 @@
     "start": "python3 -m http.server 8093 --bind 127.0.0.1 --directory public",
     "test:effects": "node tests/effects.js",
     "test:late": "node tests/late.js",
-    "test:views": "node tests/views.js"
+    "test:views": "node tests/views.js",
+    "test:a11y": "node tests/a11y.js"
   },
   "devDependencies": {
     "playwright": "^1.66.0"

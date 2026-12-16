@@ -1,7 +1,7 @@
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
 import {evaluate} from './advisor.js'
-import {start,play,group,score,settled,moveOptions,trappedStones,verdict,chooseMove,BLACK,WHITE,PASS,coord} from './go.js'
+import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,chooseMove,N,BLACK,WHITE,PASS,coord} from './go.js'
 import {Scene} from './scene.js'
 import {frame,overheadScale} from './camera.js'
 const $=id=>document.getElementById(id)
@@ -32,6 +32,75 @@ for(const b of document.querySelectorAll('button[aria-label]')) b.title=b.ariaLa
 
 const field=$('playfield'),panel=$('panel'),scene=new Scene($('pieces'),field)
 const judgement=$('judgement'), room=$('room')
+const boardGrid=$('boardGrid'), liveStatus=$('liveStatus'), liveAlert=$('liveAlert')
+const cells=[]
+let activeCell=84
+for(let r=0;r<N;r++) {
+  const row=document.createElement('div')
+  row.setAttribute('role','row')
+  row.setAttribute('aria-rowindex',String(r+1))
+  for(let c=0;c<N;c++) {
+    const p=r*N+c
+    const cell=document.createElement('div')
+    cell.setAttribute('role','gridcell')
+    cell.setAttribute('aria-colindex',String(c+1))
+    cell.dataset.point=String(p)
+    cell.tabIndex=p===activeCell?0:-1
+    cell.setAttribute('aria-label',coord(p)+'，空位，可落子')
+    row.append(cell)
+    cells.push(cell)
+  }
+  boardGrid.append(row)
+}
+const isBoardFocused=()=>boardGrid.contains(document.activeElement)
+function setActiveCell(p,{focus=false}={}) {
+  if(!Number.isInteger(p)||p<0||p>=N*N) return
+  if(activeCell!==p) {
+    cells[activeCell].tabIndex=-1
+    activeCell=p
+    cells[activeCell].tabIndex=0
+  }
+  if(focus) cells[activeCell].focus({preventScroll:true})
+  if(isBoardFocused()) scene.setBoardFocus(true,activeCell)
+}
+function announce(el,text) {
+  if(!el||!text) return
+  if(el.textContent===text) {
+    el.textContent=''
+    void el.offsetHeight
+  }
+  el.textContent=text
+}
+const announceStatus=text=>announce(liveStatus,text)
+const announceAlert=text=>announce(liveAlert,text)
+function updateGridLabels(s,options,playingBack) {
+  const libertyByPoint=new Int16Array(N*N)
+  for(const g of groups(s.board)) {
+    const libs=g.air.size
+    for(const stone of g.stones) libertyByPoint[stone]=libs
+  }
+  const legalSet=options?new Set(options.legal):null
+  const koSet=options?new Set(options.ko):null
+  const deadSet=playingBack?null:dead
+  for(let p=0;p<N*N;p++) {
+    const c=s.board[p]
+    let label=coord(p)
+    if(c) {
+      label+='，'+color(c)+'棋，'+libertyByPoint[p]+' 气'
+      if(deadSet?.has(p)) label+='，已标记死子'
+      else if(review&&!playingBack) label+='，可标记死子'
+    } else {
+      label+='，空位'
+      if(legalSet) {
+        if(legalSet.has(p)) label+='，可落子'
+        else if(koSet.has(p)) label+='，禁入，打劫'
+        else label+='，禁入'
+      }
+    }
+    const cell=cells[p]
+    if(cell.getAttribute('aria-label')!==label) cell.setAttribute('aria-label',label)
+  }
+}
 const preferences='neo-zen-settings-v1'
 const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high'}
 const tiers=['关','低','中','高']
@@ -107,6 +176,10 @@ function switchCamera() {
   cameraLabel()
   layout()
   scene.setView(settings.flat)
+  if(isBoardFocused()) {
+    scene.setBoardFocus(true,activeCell)
+    hover(activeCell)
+  }
   preferencesChanged()
 }
 function qualityLabel() {
@@ -189,6 +262,11 @@ function draw(impact=false) {
   const options=ending||playingBack?null:moveOptions(history)
   scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
     finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal)
+  updateGridLabels(s,options,playingBack)
+  if(isBoardFocused()) {
+    scene.setBoardFocus(true,activeCell)
+    hover(activeCell)
+  }
   const heat=options?tension(base.chains,options.ko):0
   scene.ritual.setPosition(options?.ko??[],heat)
   updateField()
@@ -223,7 +301,7 @@ export function diagnostics() {
   return {tier:scene.tier,quality:scene.quality,autoEconomy:Boolean(scene.autoEconomy),
     tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
     paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
-    pool:audio.pool.length,field:scene.aura.visible}
+    pool:audio.pool.length,field:scene.aura.visible,hover:scene.hover}
 }
 function schedule() {
   clearTimeout(task)
@@ -238,22 +316,37 @@ function schedule() {
 function makeMove(p,computer=false) {
   if(finished||review) return
   const s=current()
-  if(!computer && (auto||mode==='cpu'&&s.turn===WHITE)) return toast(auto?'请先暂停演武':'白棋思考中')
+  if(!computer && (auto||mode==='cpu'&&s.turn===WHITE)) {
+    const msg=auto?'请先暂停演武':'白棋思考中'
+    announceAlert(msg)
+    return toast(msg)
+  }
   const next=play(s,p,history)
   if(next.error) {
     if(next.ko) cue('forbidden')
+    announceAlert(coord(p)+' '+next.error)
     return toast(next.error)
   }
   analysis=false
   history.push(next)
   if(next.passes===2) {
     dead=trappedStones(history)
+    announceStatus(color(s.turn)+'棋停一手，双方连续停手，进入终局数子')
     return finish()
   }
   draw(p!==PASS)
-  if(p!==PASS && settled(next.board)) return finish()
-  if(p===PASS) toast(color(s.turn)+'棋停一手')
-  else if(next.removed.length) toast(color(s.turn)+'棋提 '+next.removed.length+' 子',1050)
+  if(p!==PASS && settled(next.board)) {
+    announceStatus(color(s.turn)+'棋落子 '+coord(p)+'，棋局已定，进入终局数子')
+    return finish()
+  }
+  if(p===PASS) {
+    toast(color(s.turn)+'棋停一手')
+    announceStatus(color(s.turn)+'棋停一手，轮到'+color(next.turn)+'棋')
+  } else {
+    const captureText=next.removed.length?'，提 '+next.removed.length+' 子':''
+    if(next.removed.length) toast(color(s.turn)+'棋提 '+next.removed.length+' 子',1050)
+    announceStatus(color(s.turn)+'棋落子 '+coord(p)+captureText+'，轮到'+color(next.turn)+'棋')
+  }
 }
 async function finish() {
   finished=true
@@ -277,11 +370,15 @@ async function finish() {
 }
 function undo() {
   if(auto) return toggleDemo()
-  if(history.length===1) return toast('已到起始局面')
+  if(history.length===1) {
+    announceAlert('已到起始局面')
+    return toast('已到起始局面')
+  }
   cancelEffects()
   do {history.pop()} while(mode==='cpu'&&current().turn===WHITE&&history.length>1)
   analysis=finished=review=false;dead.clear()
   draw()
+  announceStatus('已悔棋，第 '+current().move+' 手，轮到'+color(current().turn)+'棋')
 }
 function reset(diagram,kind) {
   cancelEffects()
@@ -475,22 +572,38 @@ function select(p) {
   if(review) {
     if(!s.board[p]) return tally()
     const remove=dead.has(p)
-    for(const i of group(s.board,p).stones) remove?dead.delete(i):dead.add(i)
-    draw();return
+    const chain=group(s.board,p).stones
+    for(const i of chain) remove?dead.delete(i):dead.add(i)
+    draw()
+    announceStatus(coord(p)+' '+color(s.board[p])+'棋'+(remove?'已取消死子标记':'已标记为死子')+'，共 '+dead.size+' 枚死子')
+    return
   }
   if(s.board[p]) {
     hover(p)
-    toast(coord(p)+'　'+color(s.board[p])+'棋 · '+group(s.board,p).air.size+' 气')
+    const msg=coord(p)+'　'+color(s.board[p])+'棋 · '+group(s.board,p).air.size+' 气'
+    toast(msg)
+    announceStatus(msg)
   } else makeMove(p)
 }
 function hover(p) {
   if(!scene.state) return
-  if(review||finished||auto||(mode==='cpu'&&current().turn===WHITE)) p=-1
+  if(finished||auto||(!review&&mode==='cpu'&&current().turn===WHITE)) p=-1
   if(scene.hover===p) return
   scene.hover=p;scene.dirty=true
-  scene.illegal=p>=0&&!current().board[p]&&!scene.legal.includes(p)
+  scene.illegal=p>=0&&!review&&!current().board[p]&&!scene.legal.includes(p)
   field.style.cursor=p<0?'default':'pointer'
 }
+boardGrid.addEventListener('focusin',e=>{
+  const p=Number(e.target?.dataset?.point)
+  if(Number.isInteger(p)&&p>=0&&p<N*N) setActiveCell(p)
+  scene.setBoardFocus(true,activeCell)
+  hover(activeCell)
+})
+boardGrid.addEventListener('focusout',e=>{
+  if(boardGrid.contains(e.relatedTarget)) return
+  scene.setBoardFocus(false)
+  hover(-1)
+})
 function bindBoard(el,hit) {
   let press=null,skipClick=false
   el.oncontextmenu=e=>e.preventDefault()
@@ -498,6 +611,7 @@ function bindBoard(el,hit) {
     if(!e.isPrimary)return
     skipClick=false
     const p=hit(e)
+    if(p>=0) setActiveCell(p)
     hover(p)
     if(e.pointerType==='touch') press={at:performance.now(),p}
   }
@@ -511,9 +625,15 @@ function bindBoard(el,hit) {
     if(press && performance.now()-press.at>350)skipClick=true
     press=null
   }
-  el.onpointercancel=()=>{press=null;skipClick=true;hover(-1)}
-  el.onpointerleave=e=>{if(e.pointerType!=='touch')hover(-1)}
-  el.onclick=e=>{if(!skipClick)select(hit(e))}
+  el.onpointercancel=()=>{press=null;skipClick=true;hover(isBoardFocused()?activeCell:-1)}
+  el.onpointerleave=e=>{if(e.pointerType!=='touch')hover(isBoardFocused()?activeCell:-1)}
+  el.onclick=e=>{
+    if(!skipClick) {
+      const p=hit(e)
+      if(p>=0) setActiveCell(p)
+      select(p)
+    }
+  }
 }
 bindBoard(field,e=>scene.hit(e.clientX,e.clientY))
 document.addEventListener('keydown',e=>{
@@ -525,12 +645,32 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(e.key==='Escape') {if(immersed)toggleView();else if(auto)toggleDemo();else menu();return}
-  if(e.target.tagName==='BUTTON' && ['Enter',' '].includes(e.key))return
-  if(e.key==='u') undo()
-  if(e.key===' '&&!e.repeat) actions.pass()
-  const dir={ArrowUp:-13,ArrowDown:13,ArrowLeft:-1,ArrowRight:1}[e.key]
-  if(dir) {e.preventDefault();hover(scene.hover<0?84:Math.max(0,Math.min(168,scene.hover+dir)))}
-  if(e.key==='Enter')select(scene.hover)
+  const inControl=e.target instanceof Element &&
+    Boolean(e.target.closest('button,input,select,textarea,a,[contenteditable="true"]'))
+  if(inControl) return
+  const modified=e.ctrlKey||e.metaKey||e.altKey
+  if(!modified&&(e.key==='u'||e.key==='U')) {undo();return}
+  if(!modified&&e.key===' '&&!e.repeat) {e.preventDefault();actions.pass();return}
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    const base=isBoardFocused()?activeCell:scene.hover
+    let next=activeCell
+    if(base>=0) {
+      let row=Math.floor(base/N),col=base%N
+      if(e.key==='ArrowUp') row=Math.max(0,row-1)
+      else if(e.key==='ArrowDown') row=Math.min(N-1,row+1)
+      else if(e.key==='ArrowLeft') col=Math.max(0,col-1)
+      else if(e.key==='ArrowRight') col=Math.min(N-1,col+1)
+      next=row*N+col
+    }
+    setActiveCell(next,{focus:true})
+    hover(next)
+    return
+  }
+  if(e.key==='Enter') {
+    const target=isBoardFocused()?activeCell:scene.hover
+    if(target>=0) {e.preventDefault();select(target)}
+  }
 })
 await scene.init(cue,settings.flat,compose)
 $('camera').disabled=false
