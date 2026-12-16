@@ -72,6 +72,8 @@ export class Influence {
     this.ember=document.getElementById('ember')
     this.phase=0
     this.last=0
+    this.quality='high'
+    this.emberEnabled=true
     this.gl=canvas.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:false,depth:false})
     if(this.gl) {
       try {this.opacity=program(this.gl)} catch {
@@ -85,10 +87,28 @@ export class Influence {
     if(this.gl) {
       canvas.addEventListener('webglcontextlost',e=>e.preventDefault())
       canvas.addEventListener('webglcontextrestored',()=>{
-        this.opacity=program(this.gl);this.upload();this.dirty=true
+        this.opacity=program(this.gl)
+        this.gl.viewport(0,0,this.canvas.width,this.canvas.height)
+        this.upload();this.dirty=true
       })
     } else this.c=canvas.getContext('2d')
     canvas.dataset.renderer=this.gl?'webgl':'canvas'
+  }
+  setQuality(quality) {
+    this.quality=quality
+    const scale={high:1,standard:.75,eco:.5}[quality]??1
+    const size=Math.round(720*scale)
+    if(this.canvas.width!==size||this.canvas.height!==size) {
+      this.canvas.width=size
+      this.canvas.height=size
+    }
+    if(this.gl&&!this.gl.isContextLost()) this.gl.viewport(0,0,size,size)
+    this.emberEnabled=quality!=='eco'
+    if(!this.emberEnabled) {
+      this.emberOpacity=0
+      this.ember.style.opacity=0
+    }
+    this.dirty=true
   }
   upload() {
     const gl=this.gl
@@ -109,7 +129,7 @@ export class Influence {
     // surface shader until the influence or state of play changes.
     if(motion) this.phase+=Math.min(200,now-this.last)*(.00125+tension*.0054)
     this.last=now
-    this.emberOpacity=level*(.14+(.098-.05*tension)*Math.sin(this.phase))
+    this.emberOpacity=this.emberEnabled?level*(.14+(.098-.05*tension)*Math.sin(this.phase)):0
     this.ember.style.opacity=this.emberOpacity
     if(!this.dirty && Math.abs(this.heat-tension)<.12 && (tension || !this.heat)) return
     this.heat=tension

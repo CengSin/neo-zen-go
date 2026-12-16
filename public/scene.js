@@ -75,7 +75,7 @@ function lip(color) {
   oval(c,21,21,20,20,g,'#08090983',.65)
   return lips[color]=c.canvas
 }
-function stone(c,view,p,color,lift=0) {
+function stone(c,view,p,color,lift=0,specular=true) {
   const a=view.grid[p]
   const center=lift?view.project(a.worldX,a.worldY,5+lift):a.center
   const {x,y,scale}=center
@@ -84,9 +84,11 @@ function stone(c,view,p,color,lift=0) {
   const rim=3.1*scale*view.cos
   c.drawImage(lip(color),x-r,y-h+rim,2*r,2*h)
   c.drawImage(cap(color,i),x-r,y-h,2*r,2*h)
-  c.globalAlpha*=color===1?.19:.32
-  const w=r*.57,b=h*(.36+.18*view.t)
-  c.drawImage(reflection,x-w-r*(.23*view.t+a.worldX/1200),y-b-h*(.38-.12*view.t),2*w,2*b)
+  if(specular) {
+    c.globalAlpha*=color===1?.19:.32
+    const w=r*.57,b=h*(.36+.18*view.t)
+    c.drawImage(reflection,x-w-r*(.23*view.t+a.worldX/1200),y-b-h*(.38-.12*view.t),2*w,2*b)
+  }
 }
 function highlight() {
   const c=surface(32,32,2)
@@ -145,9 +147,14 @@ export class Scene {
     this.playfield=fx
     this.view=side
     this.phase=0
+    this.quality='high'
+    this.qualityScale=1
+    this.autoEconomy=false
+    this.autoEconomyLocked=false
+    this.onQualityChange=null
     this.drawStone=(c,p,color,lift)=>{
       const alpha=c.globalAlpha
-      stone(c,this.view,p,color,lift)
+      stone(c,this.view,p,color,lift,this.quality!=='eco')
       c.globalAlpha=alpha
     }
     this.hover=-1;this.intensity=.8
@@ -157,6 +164,56 @@ export class Scene {
     this.spark=spark()
     this.cover=0
   }
+  _syncEconomyClass() {
+    const room=document.getElementById('room')
+    room?.classList.toggle('economy',this.quality==='eco'||this.autoEconomy)
+  }
+  _apply2DCanvasScales() {
+    const q=this.qualityScale
+    if(this.stones) {
+      this.stones.canvas.width=Math.round(1600*q)
+      this.stones.canvas.height=Math.round(1200*q)
+      this.stones.setTransform(2*q,0,0,2*q,-480*q,-120*q)
+    }
+    if(this.lights) {
+      this.lights.canvas.width=Math.round(1600*q)
+      this.lights.canvas.height=Math.round(1200*q)
+      this.lights.setTransform(2*q,0,0,2*q,-480*q,-120*q)
+      this.lit=false
+    }
+    if(this.fx) {
+      this.fx.canvas.width=Math.round(1920*q)
+      this.fx.canvas.height=Math.round(1080*q)
+      this.fx.setTransform(1.5*q,0,0,1.5*q,0,0)
+      this.hasGuides=false
+    }
+  }
+  setQuality(quality,manual=false) {
+    const q=['high','standard','eco'].includes(quality)?quality:'high'
+    this.quality=q
+    this.qualityScale={high:1,standard:.75,eco:.5}[q]
+    if(manual) {
+      this.autoEconomy=false
+      if(q==='high'||q==='standard') this.autoEconomyLocked=true
+    } else if(q==='eco') {
+      this.autoEconomy=false
+    }
+    this._syncEconomyClass()
+    this._apply2DCanvasScales()
+    if(this.stage3d&&this.use3D) this.stage3d.setQuality(q)
+    if(this.aura) {
+      this.aura.setQuality(q)
+      if(this.use3D&&this.stage3d) this.stage3d.setEmber(this.aura.emberOpacity??0)
+    }
+    if(this.ritual) this.ritual.resize()
+    if(this.mist) this.mist.setQuality(q,manual)
+    this.dirty=true
+    if(this.state) {
+      this.paint()
+      if(this.fx) this.frame(performance.now())
+    }
+    this.onQualityChange?.(this.quality,this.autoEconomy)
+  }
   setTier(tier) {
     this.tier=tier
     this.intensity=[0,.42,.8,1][tier]
@@ -164,7 +221,6 @@ export class Scene {
     if(!tier&&this.impact!==null) {
       this.impact=null;this.paint()
     }
-    if(this.stage3d&&this.use3D) this.stage3d.setTier(tier)
     if(this.aura) this.aura.dirty=true
     if(this.ritual) this.ritual.dirty=true
   }
@@ -199,8 +255,7 @@ export class Scene {
   _init2DStones() {
     if(this.stones||!this.pieces) return
     this.stones=this.pieces.getContext('2d')
-    this.stones.canvas.width=1600;this.stones.canvas.height=1200
-    this.stones.setTransform(2,0,0,2,-480,-120)
+    this._apply2DCanvasScales()
   }
   _enterFallback() {
     this.use3D=false
@@ -215,7 +270,7 @@ export class Scene {
     this.use3D=true
     this.stageEl?.classList.add('webgl3d')
     if(this.stageEl) this.stageEl.dataset.renderer='webgl2'
-    this.stage3d.setTier(this.tier??2)
+    this.stage3d.setQuality(this.quality)
     this.stage3d.syncCamera(this.view)
     if(this.state) this.paint()
     else this.stage3d.render()
@@ -226,6 +281,7 @@ export class Scene {
     this.stageEl=document.getElementById('stage')
     this.ritual=new Ritual(this,positions,this.drawStone,cue)
     this.aura=new Influence(document.getElementById('aura'))
+    this.aura.setQuality(this.quality)
 
     // Attempt unified Three.js WebGL2 PBR stage; fall back cleanly to Canvas 2D if unavailable.
     this.use3D=false
@@ -234,7 +290,7 @@ export class Scene {
     if(stage3dCanvas) {
       try {
         this.stage3d=new Stage3D(stage3dCanvas,{
-          tier:this.tier??2,
+          quality:this.quality,
           onContextLost:()=>this._enterFallback(),
           onContextRestored:()=>this._exitFallback(),
         })
@@ -261,11 +317,9 @@ export class Scene {
 
     // Limit the frequently repainted lights layer to the footprint of the grid.
     this.lights=document.getElementById('lights').getContext('2d')
-    this.lights.canvas.width=1600;this.lights.canvas.height=1200
-    this.lights.setTransform(2,0,0,2,-480,-120)
     this.fx=this.playfield.getContext('2d')
-    this.fx.canvas.width=1920;this.fx.canvas.height=1080
-    this.fx.scale(1.5,1.5)
+    this._apply2DCanvasScales()
+    this._syncEconomyClass()
     this.phase=this.target=Number(flat)
     this.tick=performance.now()
     this.advance(this.tick)
@@ -289,7 +343,16 @@ export class Scene {
     }
     requestAnimationFrame(loop)
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      this.mist=new Mist()
+      this.mist=new Mist({
+        quality:this.quality,
+        locked:this.autoEconomyLocked,
+        onAutoEconomy:active=>{
+          this.autoEconomy=active
+          this._syncEconomyClass()
+          this.dirty=true
+          this.onQualityChange?.(this.quality,this.autoEconomy)
+        },
+      })
       this.mist.update(this.base,this.winner,this.density)
       this.dirty=true
     }))

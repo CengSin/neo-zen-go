@@ -139,8 +139,10 @@ export class Ritual {
     if(this.ko.length||this.moves.length||this.counting) this.dirty=true
   }
   resize() {
-    const k=this.ratio=Math.min(devicePixelRatio,1.6,1800/innerWidth)
-    this.canvas.width=innerWidth*k;this.canvas.height=innerHeight*k
+    const q=this.scene.qualityScale??1
+    const k=this.ratio=Math.min(devicePixelRatio,1.6,1800/innerWidth)*q
+    this.canvas.width=Math.max(1,Math.round(innerWidth*k))
+    this.canvas.height=Math.max(1,Math.round(innerHeight*k))
     this.dirty=true
   }
   get animated() {return this.scene.motion&&this.scene.intensity>0}
