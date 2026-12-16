@@ -1,4 +1,4 @@
-import {wood,frame,slab,step,side} from './camera.js'
+import {wood,frame,slab,step} from './camera.js'
 
 function gradient(c,extent,colors) {
   const g=c.createLinearGradient(-extent,0,extent,0)
@@ -6,38 +6,11 @@ function gradient(c,extent,colors) {
   return g
 }
 
-// Recover the four slate borders from the reference, keeping the warm
-// pool of light at the front and the stone veins on either side.
-function slate(c,atlas) {
+// Paint the orthographic slate borders, contact shadows, and warm front light pool.
+function slate(c,slateImg) {
   c.fillStyle='#191a1c'
   c.fillRect(-slab,-slab,slab*2,slab*2)
-  const band=slab-frame+28
-  for(let i=0;i<4;i++) {
-    c.save();c.rotate(i*Math.PI/2)
-    c.beginPath()
-    c.moveTo(-slab-1,slab);c.lineTo(slab+1,slab)
-    c.lineTo(slab-band+1,slab-band);c.lineTo(-slab+band-1,slab-band)
-    c.clip()
-    if(i===0) {
-      for(let j=0;j<band;j++) {
-        const y=632-j*61/band,half=485-(632-y)*.35
-        c.drawImage(atlas,640-half,y,2*half,1,-slab,slab-1-j,slab*2,1)
-      }
-    } else {
-      for(let j=0;j<slab*2;j++) {
-        const y=225+407*(i===3?1-j/(2*slab):j/(2*slab))
-        const outer=342+(y-223)*.35
-        const inner=y<570?277+(y-198)*.29:378
-        const w=outer-inner
-        c.save()
-        c.translate(j-slab,slab);c.rotate(-Math.PI/2)
-        if(i!==3) c.drawImage(atlas,640-outer,y,w,1,0,0,band,1)
-        else {c.scale(-1,1);c.drawImage(atlas,640+inner,y,w,1,-band,0,band,1)}
-        c.restore()
-      }
-    }
-    c.restore()
-  }
+  if(slateImg?.naturalWidth>0) c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
   // Bake the contact shadow once instead of blurring each projected edge.
   for(let i=0;i<4;i++) {
     const shade=c.createLinearGradient(0,frame-46,0,frame+22)
@@ -77,13 +50,7 @@ function surround(c) {
 function board(c,ebony) {
   const edge=wood*2
   c.fillStyle='#252526';c.fillRect(-wood,-wood,edge,edge)
-  if(ebony.naturalWidth) {
-    // Undo the source grain's original foreshortening just once.
-    for(let j=0;j<edge*2;j++) {
-      const y=j/2-wood,a=side.project(-wood,y),b=side.project(wood,y+.5)
-      c.drawImage(ebony,(a.x-295)*2,(a.y-196)*2,(b.x-a.x)*2,(b.y-a.y)*2,-wood,y,edge,.5)
-    }
-  }
+  if(ebony?.naturalWidth>0) c.drawImage(ebony,-wood,-wood,edge,edge)
   const finish=c.createLinearGradient(0,-wood,0,wood)
   for(const [k,v] of [[0,'#0a070696'],[.055,'#febc6a06'],[.47,'#33415209'],[.86,'#110b0829'],[1,'#030507ac']]) finish.addColorStop(k,v)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
@@ -113,7 +80,7 @@ function board(c,ebony) {
 }
 
 export class Table {
-  constructor(atlas,ebony,lazy=false) {
+  constructor(slateImg,ebony,lazy=false) {
     this.planes=[]
     this.painted=false
     const plane=(id,half,z,depth)=>{
@@ -140,22 +107,25 @@ export class Table {
     plane('edge',wood,0,8)
     plane('base',wood,0)
     plane('aura',wood,0)
-    if(!lazy) this.paintSurfaces(atlas,ebony)
+    if(!lazy) this.paintSurfaces(slateImg,ebony)
   }
-  paintSurfaces(atlas,ebony) {
+  paintSurfaces(slateImg,ebony) {
     if(this.painted) return
     this.painted=true
-    const drawSlate=()=>{
-      this._surface('slate',slab,c=>slate(c,atlas))
+    const whenReady=(img,repaint)=>{
+      if(!img||img.complete) return
+      img.addEventListener('load',()=>{
+        if(!img.naturalWidth) return
+        if(img.decode) img.decode().then(repaint,()=>{})
+        else repaint()
+      },{once:true})
+      img.addEventListener('error',()=>{},{once:true})
     }
-    if(atlas.complete&&atlas.naturalWidth) drawSlate()
-    else {
-      this._surface('slate',slab,c=>{c.fillStyle='#191a1c';c.fillRect(-slab,-slab,slab*2,slab*2)})
-      atlas.addEventListener('load',drawSlate,{once:true})
-    }
+    const slateCtx=this._surface('slate',slab,c=>slate(c,slateImg))
+    whenReady(slateImg,()=>slate(slateCtx,slateImg))
     this._surface('trim',frame,surround)
     const face=this._surface('base',wood,c=>board(c,ebony))
-    if(!ebony.complete) ebony.addEventListener('load',()=>board(face,ebony),{once:true})
+    whenReady(ebony,()=>board(face,ebony))
   }
   position(view) {
     for(const {el,z,front} of this.planes) el.style.transform=view.matrix(z,front)

@@ -12,9 +12,15 @@ export const positions=side.grid,flatPositions=overhead.grid
 const tau=2*Math.PI
 const jade='#9bdabc'
 const atlas=new Image()
+atlas.decoding='async'
 atlas.src='dojo.jpg'
 const ebony=new Image()
+ebony.decoding='async'
 ebony.src='ebony.webp'
+const slateImg=new Image()
+slateImg.decoding='async'
+slateImg.src='slate.webp'
+for(const img of [atlas,ebony,slateImg]) img.addEventListener('error',()=>{},{once:true})
 function surface(w,h,k=1) {
   const canvas=document.createElement('canvas')
   canvas.width=w*k;canvas.height=h*k
@@ -261,7 +267,7 @@ export class Scene {
     this.use3D=false
     this.stageEl?.classList.remove('webgl3d')
     if(this.stageEl) this.stageEl.dataset.renderer='canvas'
-    this.table?.paintSurfaces(atlas,ebony)
+    this.table?.paintSurfaces(slateImg,ebony)
     this._init2DStones()
     if(this.state) this.paint()
   }
@@ -297,7 +303,7 @@ export class Scene {
         this.use3D=true
         this.stageEl.classList.add('webgl3d')
         this.stageEl.dataset.renderer='webgl2'
-        this.stage3d.upgradeTextures(ebony,atlas)
+        this.stage3d.upgradeTextures(ebony,slateImg)
       } catch {
         this.stage3d=null
         this.use3D=false
@@ -307,12 +313,23 @@ export class Scene {
     if(!this.use3D) {
       this.stageEl.classList.remove('webgl3d')
       this.stageEl.dataset.renderer='canvas'
-      try {await atlas.decode()} catch {}
-      this.table=new Table(atlas,ebony,false)
+      this.table=new Table(slateImg,ebony,false)
       this._init2DStones()
     } else {
       // Lazy table keeps geometry/aura plane transforms synced without allocating 2D canvases.
-      this.table=new Table(atlas,ebony,true)
+      this.table=new Table(slateImg,ebony,true)
+    }
+
+    if(!atlas.complete) {
+      atlas.addEventListener('load',()=>{
+        if(!atlas.naturalWidth) return
+        const refresh=()=>{
+          caps[1].length=0;caps[2].length=0
+          if(!this.use3D&&this.state) this.paint()
+        }
+        if(atlas.decode) atlas.decode().then(refresh,()=>{})
+        else refresh()
+      },{once:true})
     }
 
     // Limit the frequently repainted lights layer to the footprint of the grid.

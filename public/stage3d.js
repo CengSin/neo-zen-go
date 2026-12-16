@@ -36,7 +36,7 @@ import {
   WebGLRenderer,
 } from '/vendor/three.module.js'
 import {N,points} from './go.js'
-import {step,wood,frame,slab,side} from './camera.js'
+import {step,wood,frame,slab} from './camera.js'
 
 const WIDTH=1280, HEIGHT=720
 const MAX_STONES=N*N
@@ -174,12 +174,7 @@ function upgradeBoardWithEbony(tex,ebony) {
   c.setTransform(k,0,0,k,size/2,size/2)
   c.fillStyle='#252526'
   c.fillRect(-wood,-wood,edge,edge)
-  // Un-foreshorten ebony.webp in 256 horizontal strips (fast, crisp grain).
-  const strips=256, dy=edge/strips
-  for(let j=0;j<strips;j++) {
-    const y=-wood+j*dy, a=side.project(-wood,y), b=side.project(wood,y+dy)
-    c.drawImage(ebony,(a.x-295)*2,(a.y-196)*2,(b.x-a.x)*2,Math.max(1,(b.y-a.y)*2),-wood,y,edge,dy+.3)
-  }
+  c.drawImage(ebony,-wood,-wood,edge,edge)
   c.restore()
   drawInlayAndGrid(c,size)
   tex.map.needsUpdate=true
@@ -242,45 +237,15 @@ function createProceduralMarbleTextures(size=512) {
   return {albedo,rough,map,roughnessMap}
 }
 
-function upgradeMarbleWithAtlas(tex,atlas) {
-  if(!atlas?.naturalWidth) return
+function upgradeMarbleWithSlate(tex,slateImg) {
+  if(!slateImg?.naturalWidth) return
   const size=tex.albedo.width
   const c=tex.albedo.getContext('2d')
-  const k=size/(slab*2), band=slab-frame+28
+  const k=size/(slab*2)
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
   c.globalAlpha=.72
-  // Blend the reference marble veins from dojo.jpg onto the four borders.
-  for(let i=0;i<4;i++) {
-    c.save();c.rotate(i*Math.PI/2)
-    c.beginPath()
-    c.moveTo(-slab-1,slab);c.lineTo(slab+1,slab)
-    c.lineTo(slab-band+1,slab-band);c.lineTo(-slab+band-1,slab-band)
-    c.clip()
-    const steps=64
-    if(i===0) {
-      const dy=band/steps
-      for(let j=0;j<steps;j++) {
-        const y=632-(j/steps)*61, half=485-(632-y)*.35
-        c.drawImage(atlas,640-half,y,2*half,1.5,-slab,slab-(j+1)*dy,slab*2,dy+.5)
-      }
-    } else {
-      const dx=(slab*2)/steps
-      for(let j=0;j<steps;j++) {
-        const f=j/steps
-        const y=225+407*(i===3?1-f:f)
-        const outer=342+(y-223)*.35
-        const inner=y<570?277+(y-198)*.29:378
-        const w=outer-inner
-        c.save()
-        c.translate(j*dx-slab,slab);c.rotate(-Math.PI/2)
-        if(i!==3) c.drawImage(atlas,640-outer,y,w,3,0,0,band,dx+.6)
-        else {c.scale(-1,1);c.drawImage(atlas,640+inner,y,w,3,-band,0,band,dx+.6)}
-        c.restore()
-      }
-    }
-    c.restore()
-  }
+  c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
   c.globalAlpha=1
   c.restore()
   tex.map.needsUpdate=true
@@ -743,25 +708,41 @@ export class Stage3D {
   }
 
   // Progressive async texture upgrades (never blocks scene.init()).
-  upgradeTextures(ebony,atlas) {
-    const applyEbony=()=>{
+  upgradeTextures(ebony,slateImg) {
+    let pendingEbony=false,pendingSlate=false,raf=0
+    const flush=()=>{
+      raf=0
       if(this.disposed||this.contextLost) return
-      upgradeBoardWithEbony(this.boardTex,ebony)
-      this.render()
+      let updated=false
+      if(pendingEbony) {
+        pendingEbony=false
+        if(ebony?.naturalWidth) {upgradeBoardWithEbony(this.boardTex,ebony);updated=true}
+      }
+      if(pendingSlate) {
+        pendingSlate=false
+        if(slateImg?.naturalWidth) {upgradeMarbleWithSlate(this.marbleTex,slateImg);updated=true}
+      }
+      if(updated) this.render()
     }
-    const applyAtlas=()=>{
-      if(this.disposed||this.contextLost) return
-      upgradeMarbleWithAtlas(this.marbleTex,atlas)
-      this.render()
+    const queue=which=>{
+      if(which==='ebony') pendingEbony=true
+      else pendingSlate=true
+      if(!raf) raf=requestAnimationFrame(flush)
     }
-    if(ebony) {
-      if(ebony.complete&&ebony.naturalWidth) requestAnimationFrame(applyEbony)
-      else ebony.addEventListener('load',()=>requestAnimationFrame(applyEbony),{once:true})
+    const watch=(img,which)=>{
+      if(!img) return
+      if(img.complete&&img.naturalWidth) queue(which)
+      else if(!img.complete) {
+        img.addEventListener('load',()=>{
+          if(!img.naturalWidth) return
+          if(img.decode) img.decode().then(()=>queue(which),()=>{})
+          else queue(which)
+        },{once:true})
+        img.addEventListener('error',()=>{},{once:true})
+      }
     }
-    if(atlas) {
-      if(atlas.complete&&atlas.naturalWidth) setTimeout(()=>requestAnimationFrame(applyAtlas),60)
-      else atlas.addEventListener('load',()=>setTimeout(()=>requestAnimationFrame(applyAtlas),60),{once:true})
-    }
+    watch(ebony,'ebony')
+    watch(slateImg,'slate')
   }
 
   _pixelRatioFor(quality) {
