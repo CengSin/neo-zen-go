@@ -170,6 +170,29 @@ export class Scene {
     this.ghost=surface(64,56,2)
     this.spark=spark()
     this.cover=0
+    this.rafId=0
+    this._dirty=false
+    this._loop=null
+  }
+  get dirty() {return this._dirty}
+  set dirty(value) {
+    this._dirty=Boolean(value)
+    if(this._dirty) this.wake()
+  }
+  wake() {
+    if(!this._loop||this.rafId||document.hidden) return
+    this.rafId=requestAnimationFrame(this._loop)
+  }
+  shouldContinue(now) {
+    if(this.state&&(this.dirty||this.aura?.dirty)) return true
+    if(this.ritual?.dirty) return true
+    if(this.phase!==this.target) return true
+    if(this.impact!==null) return true
+    const ritual=this.ritual
+    if(ritual&&(ritual.moves.length>0||Boolean(ritual.counting)||
+      (ritual.animated&&(ritual.ko.length>0||now-ritual.shock<2000)))) return true
+    if(this.state&&this.motion&&this.intensity>0&&this.cover<1&&this.state.passes<2) return true
+    return false
   }
   _syncEconomyClass() {
     const room=document.getElementById('room')
@@ -238,6 +261,7 @@ export class Scene {
     this.hover=-1
     this.tick=performance.now()
     if(!this.ritual.animated) this.advance(this.tick)
+    this.wake()
   }
   advance(now) {
     const elapsed=Math.max(0,now-this.tick)
@@ -271,6 +295,7 @@ export class Scene {
     this.table?.paintSurfaces(slateImg,ebony)
     this._init2DStones()
     if(this.state) this.paint()
+    this.dirty=true
   }
   _exitFallback() {
     if(!this.stage3d) return
@@ -281,13 +306,14 @@ export class Scene {
     this.stage3d.syncCamera(this.view)
     if(this.state) this.paint()
     else this.stage3d.render()
+    this.dirty=true
   }
   async init(cue,flat,layout) {
     this.layout=layout
     this.mist=null
     this.stageEl=document.getElementById('stage')
     this.ritual=new Ritual(this,positions,this.drawStone,cue)
-    this.aura=new Influence(document.getElementById('aura'))
+    this.aura=new Influence(document.getElementById('aura'),()=>{this.dirty=true})
     this.aura.setQuality(this.quality)
 
     // Attempt unified Three.js WebGL2 PBR stage; fall back cleanly to Canvas 2D if unavailable.
@@ -341,11 +367,12 @@ export class Scene {
     this.phase=this.target=Number(flat)
     this.tick=performance.now()
     this.advance(this.tick)
-    const loop=now=>{
+    this._loop=now=>{
+      this.rafId=0
       const moving=this.phase!==this.target
       if(moving) this.advance(now)
       this.ritual.frame(now)
-      if(this.state && (this.dirty || this.motion && this.cover<1 && this.state.passes<2 && (this.intensity || this.impact || this.hover!==-1)) && (!this.prev || now-this.prev>22 || this.dirty || this.impact!==null)) {
+      if(this.state && (this.dirty || this.aura.dirty || this.impact!==null || this.motion && this.cover<1 && this.state.passes<2 && this.intensity) && (!this.prev || now-this.prev>22 || this.dirty || this.aura.dirty || this.impact!==null)) {
         const surge=this.motion?Math.max(0,1-(now-this.ritual.shock)/2000):0
         const tension=Math.max(this.ritual.tension,surge)
         const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge)
@@ -357,9 +384,23 @@ export class Scene {
         if(this.dirty||this.impact!==null) this.frame(now)
         this.prev=now;this.dirty=false
       }
-      requestAnimationFrame(loop)
+      if(!document.hidden && this.shouldContinue(now)) {
+        this.rafId=requestAnimationFrame(this._loop)
+      }
     }
-    requestAnimationFrame(loop)
+    this.reducedMotion.addEventListener?.('change',()=>{
+      if(!this.motion&&this.impact!==null) {
+        this.impact=null
+        if(this.state) this.paint()
+      }
+      if(this.aura) this.aura.dirty=true
+      if(this.ritual) this.ritual.dirty=true
+      this.dirty=true
+    })
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden && this.shouldContinue(performance.now())) this.wake()
+    })
+    if(this.shouldContinue(this.tick)) this.wake()
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       this.mist=new Mist({
         quality:this.quality,
@@ -370,9 +411,11 @@ export class Scene {
           this.dirty=true
           this.onQualityChange?.(this.quality,this.autoEconomy)
         },
+        onRestore:()=>{this.dirty=true},
       })
       this.mist.update(this.base,this.winner,this.density)
       this.dirty=true
+      this.wake()
     }))
   }
   hit(clientX,clientY) {

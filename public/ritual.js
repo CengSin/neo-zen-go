@@ -144,6 +144,7 @@ export class Ritual {
     this.canvas.width=Math.max(1,Math.round(innerWidth*k))
     this.canvas.height=Math.max(1,Math.round(innerHeight*k))
     this.dirty=true
+    this.scene.wake()
   }
   get animated() {return this.scene.motion&&this.scene.intensity>0}
   get level() {return this.scene.intensity}
@@ -162,6 +163,7 @@ export class Ritual {
     this.dirty=true
     this.canvas.dataset.ko=ko.join(',')
     this.canvas.dataset.tension=tension
+    this.scene.wake()
   }
   release(m) {
     while(m.paths.length) this.free.push(m.paths.pop())
@@ -175,6 +177,7 @@ export class Ritual {
     this.board.style.translate=''
     this.canvas.dataset.flights=0
     document.getElementById('room').classList.remove('capturing')
+    this.scene.wake()
   }
   trigger(e) {
     const now=performance.now()
@@ -193,6 +196,7 @@ export class Ritual {
     m.duration=e.dragons.some(d=>d.kind!=='capture')?lifetime:e.eyes.length?1335:e.thread?955:e.removed.length?890:135
     this.moves.push(m)
     this.canvas.dataset.flights=this.moves.filter(v=>!v.arrived).length
+    this.scene.wake()
   }
   land(m) {
     m.landed=true
@@ -228,7 +232,10 @@ export class Ritual {
     this.setPosition([],0)
     this.shock=performance.now()
     this.cue('scan')
-    await new Promise(resolve=>{this.counting={owner,live,start:this.shock,resolve}})
+    await new Promise(resolve=>{
+      this.counting={owner,live,start:this.shock,resolve}
+      this.scene.wake()
+    })
     this.cue('resolve')
   }
   flight(m,ms,rect,level) {

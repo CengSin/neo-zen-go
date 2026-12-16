@@ -200,6 +200,7 @@ export class Mist {
     this.adaptive=false
     this.locked=Boolean(opts.locked)
     this.onAutoEconomy=opts.onAutoEconomy??null
+    this.onRestore=opts.onRestore??null
     this.slow=0
     this.travel=0
     this.goal=0
@@ -223,10 +224,12 @@ export class Mist {
           this.uniforms=initProgram(this.gl)
           this.contextLost=false
           this.refresh=true
+          this.onRestore?.()
         } catch {
           this.gl=null
           this.contextLost=false
           this.refresh=true
+          this.onRestore?.()
         }
       })
     }

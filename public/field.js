@@ -66,8 +66,9 @@ function program(gl) {
 }
 
 export class Influence {
-  constructor(canvas) {
+  constructor(canvas,onRestore=null) {
     this.canvas=canvas
+    this.onRestore=onRestore
     this.texels=new Uint8Array(169)
     this.ember=document.getElementById('ember')
     this.phase=0
@@ -90,6 +91,7 @@ export class Influence {
         this.opacity=program(this.gl)
         this.gl.viewport(0,0,this.canvas.width,this.canvas.height)
         this.upload();this.dirty=true
+        this.onRestore?.()
       })
     } else this.c=canvas.getContext('2d')
     canvas.dataset.renderer=this.gl?'webgl':'canvas'
