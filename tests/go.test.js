@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {start,play,groups,chooseMove,score,group,settled,legalPoints,trappedStones,verdict,PASS,BLACK,WHITE} from '../public/go.js'
+import {start,play,groups,chooseMove,score,group,settled,moveOptions,legalPoints,trappedStones,verdict,boardKeys,PASS,BLACK,WHITE} from '../public/go.js'
 
 function setup(black,white) {
   const s=start()
@@ -104,4 +104,67 @@ test('No automatic finish until all chains have two vital eyes and no open fight
   const large=board.slice()
   large[2]=0
   assert.ok(!settled(large),'larger regions require agreement')
+})
+
+test('Seeded chooseMove produces exact deterministic move sequence and tie-breaking',()=>{
+  const expected=[
+    94,120,122,106,80,124,113,135,134,136,138,121,133,109,110,123,111,98,97,99,
+    108,96,84,95,107,81,93,119,82,68,83,122,55,69,70,67,92,42,54,56,41,29,44,72,
+    87,126,30,112,114,57,58,43,31,71,59,85,83,32,125,139,151,46,45,33,110,111,
+    140,97,127,152,153,165,164,150,166,139,126,60,152,18,17,16,4,5,19,3,20,101,
+    44,45,137,31,149,162,163,161,148,160,147,159,146,158,145,157,144,132,156,35,
+    157,28,40,82,61,70,73,84,86,47,100,88,75,89,118,62,74,49,48,105,79,131,117,
+    104,36,130,63,50,37,51,64,34,38,49,62,66,50,78,22,91,93,107,80,94,76,102,17,
+    30,115,4,103,92,90,79,14,88,101,21,89,23,9,24,53,7,15,6,27,10,25,8,52,141,
+    128,154,167,161,155,159,142,26,160,2,158,65,162,1,13,0,39,26,54,55,53,41,40,
+    15,27,13,14,39,12,52,40,27,11,53,-1,22,143,-1,-1
+  ]
+  let seed=280
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  const h=[start()], moves=[]
+  while(h.length<350&&h.at(-1).passes<2) {
+    const p=chooseMove(h,random)
+    moves.push(p)
+    const next=play(h.at(-1),p,h)
+    assert.ok(!next.error)
+    h.push(next)
+  }
+  assert.deepEqual(moves,expected)
+  assert.deepEqual(h.at(-1).taken,[0,27,52])
+})
+
+test('Positional superko rejects repeated positions across long histories and mutated boards',()=>{
+  const base=setup([1,13,27],[14,2,16,28])
+  const afterCapture=play(base,15,[base])
+  assert.deepEqual(afterCapture.removed,[14])
+
+  // Build a long history (200+ entries) where the repeated target position appears early
+  const filler=[]
+  for(let i=0;i<220;i++) {
+    const s=start()
+    s.board[40+(i%100)]=i%2?BLACK:WHITE
+    s.board[168-(i%25)]=i%2?WHITE:BLACK
+    filler.push(s)
+  }
+  const longHistory=[base,...filler,afterCapture]
+
+  const resLinear=play(afterCapture,14,longHistory)
+  const resIndexed=play(afterCapture,14,longHistory,boardKeys(longHistory))
+  assert.equal(resLinear.ko,true)
+  assert.equal(resIndexed.ko,true)
+  assert.equal(resIndexed.error,resLinear.error)
+
+  const opts=moveOptions(longHistory)
+  assert.ok(opts.ko.includes(14))
+  assert.ok(!opts.legal.includes(14))
+
+  // Mutating s.board in place (like setup does) must not suffer from stale cached keys
+  const mutable=setup([1,13,27],[14,2,16,28])
+  const t=play(mutable,15,[mutable])
+  assert.ok(moveOptions([mutable,t]).ko.includes(14))
+  mutable.board[168]=BLACK
+  assert.ok(!moveOptions([mutable,t]).ko.includes(14))
+  assert.ok(moveOptions([mutable,t]).legal.includes(14))
+  assert.ok(!play(t,14,[mutable,t]).error)
+  assert.ok(!play(t,14,[mutable,t],boardKeys([mutable,t])).error)
 })

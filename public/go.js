@@ -3,6 +3,16 @@ export const points = Array.from({length:N*N}, (_, i) => i)
 export const adjacent = points.map(i => [
   i>=N && i-N, i<N*(N-1) && i+N, i%N>0 && i-1, i%N<N-1 && i+1
 ].filter(v => v !== false))
+const shapeNeighbors = points.map(p => points.filter(n => {
+  const d = (p%N - n%N)**2 + (Math.floor(p/N) - Math.floor(n/N))**2
+  return d===2 || d===4 || d===5
+}))
+export const boardKey = board => board.join('')
+export function boardKeys(history) {
+  const seen = new Set()
+  for (const s of history) seen.add(boardKey(s.board))
+  return seen
+}
 export const coord = p => p===PASS ? '停一手' : 'ABCDEFGHJKLMN'[p%N]+(N-Math.floor(p/N))
 
 // The supplied scene is a starting diagram, with its own move and capture counters.
@@ -46,7 +56,7 @@ export function groups(board) {
   return list
 }
 
-export function play(state,p,history) {
+export function play(state,p,history,seen) {
   const {turn,board}=state
   const next={...state, turn:3-turn, move:state.move+1, last:p, removed:[], clocks:[...state.clocks]}
   if (p===PASS) return {...next,passes:state.passes+1}
@@ -61,7 +71,7 @@ export function play(state,p,history) {
     }
   }
   if (!group(grid,p).air.size) return {error:'此处无气，禁入'}
-  if (history.some(s=>s.board.every((v,i)=>grid[i]===v))) return {error:'打劫，不能还原先前局面',ko:true}
+  if (seen ? seen.has(boardKey(grid)) : history.some(s=>s.board.every((v,i)=>grid[i]===v))) return {error:'打劫，不能还原先前局面',ko:true}
   const taken=state.taken.slice()
   taken[turn]+=next.removed.length
   return {...next,board:grid,taken,passes:0}
@@ -107,13 +117,13 @@ export function score(board,dead=new Set()) {
 
 // Local opponent. Rank legal candidates by threats, escape routes, and nearby influence.
 export function chooseMove(history, random=Math.random) {
-  const state=history.at(-1), {turn,board}=state
+  const state=history.at(-1), {turn,board}=state, seen=boardKeys(history)
   const chains=groups(board), byStone=[]
   for (const g of chains) g.stones.forEach(n=>byStone[n]=g)
   const {owner}=score(board), contested=board.includes(3-turn)
   let best=PASS, value=0
   for (const p of points) if (!board[p]) {
-    const next=play(state,p,history)
+    const next=play(state,p,history,seen)
     if (next.error) continue
     const mine=group(next.board,p), libs=mine.air.size
     const nearby=new Set(adjacent[p].map(i=>byStone[i]).filter(Boolean))
@@ -138,10 +148,8 @@ export function chooseMove(history, random=Math.random) {
     if (libs===2 && !urgent) v-=1.5
     if (adjacent[p].every(i=>board[i]===turn) && !urgent) continue
     if (!enemy && !urgent && owner[p]===3-turn && state.move>65) v-=7
-    for (const n of points) if (board[n]) {
-      const d=(p%N-n%N)**2+(Math.floor(p/N)-Math.floor(n/N))**2
-      if (d===2 || d===4 || d===5) v+=board[n]===turn?.24:.33
-    }
+    for (const n of shapeNeighbors[p]) if (board[n])
+      v+=board[n]===turn?.24:.33
     if (state.passes && !urgent && owner[p]!==0 && state.move>60) continue
     if (v>value) {value=v; best=p}
   }
@@ -151,10 +159,13 @@ export function chooseMove(history, random=Math.random) {
 // Use the same history as a real move, including positions before a pass.
 export function moveOptions(history) {
   const s=history.at(-1), legal=[], ko=[]
-  if(s.passes<2) for(const p of points) if(!s.board[p]) {
-    const next=play(s,p,history)
-    if(next.ko) ko.push(p)
-    else if(!next.error) legal.push(p)
+  if(s.passes<2) {
+    const seen=boardKeys(history)
+    for(const p of points) if(!s.board[p]) {
+      const next=play(s,p,history,seen)
+      if(next.ko) ko.push(p)
+      else if(!next.error) legal.push(p)
+    }
   }
   return {legal,ko}
 }
@@ -165,14 +176,14 @@ export const legalPoints=history=>moveOptions(history).legal
 // extending nor capturing an adjacent enemy can save the chain. Leave ko,
 // shared liberties and unsettled fights to the players for review.
 export function trappedStones(history) {
-  const s=history.at(-1),dead=new Set()
+  const s=history.at(-1),dead=new Set(),seen=boardKeys(history)
   for(const g of groups(s.board)) {
     if(g.air.size!==1) continue
     const [liberty]=g.air
-    const take=play({...s,turn:3-g.color},liberty,history)
+    const take=play({...s,turn:3-g.color},liberty,history,seen)
     if(take.error || group(take.board,liberty).air.size<2) continue
     const defend={...s,turn:g.color}
-    const extension=play(defend,liberty,history)
+    const extension=play(defend,liberty,history,seen)
     if(!extension.error && (extension.removed.length || group(extension.board,liberty).air.size>1)) continue
     const enemies=new Set()
     for(const p of g.stones) for(const q of adjacent[p])
