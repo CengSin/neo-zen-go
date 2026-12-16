@@ -461,7 +461,8 @@ export class Stage3D {
     this.onContextRestored=opts.onContextRestored
     this.disposed=false
     this.contextLost=false
-    this.tier=opts.tier??2
+    this.quality=['high','standard','eco'].includes(opts.quality)?opts.quality:'high'
+    this.emberEnabled=true
     this.emberLevel=0
 
     // Explicitly require WebGL2; fall back cleanly to Canvas 2D if unavailable.
@@ -509,7 +510,7 @@ export class Stage3D {
     this._buildStones()
     this._buildTerritoryMarkers()
 
-    this.setTier(this.tier)
+    this.setQuality(this.quality)
 
     this._handleLost=e=>{
       e.preventDefault()
@@ -763,27 +764,37 @@ export class Stage3D {
     }
   }
 
+  _pixelRatioFor(quality) {
+    const dpr=typeof devicePixelRatio==='number'?devicePixelRatio:1
+    if(quality==='eco') return Math.min(dpr*0.5,this.software?0.5:1.0)
+    if(quality==='standard') return Math.min(dpr*0.75,this.software?0.75:1.5)
+    return Math.min(dpr,this.software?1.0:2.0)
+  }
+
   setMoving(moving) {
     if(!this.software||this._moving===moving) return
     this._moving=moving
-    const base=Math.min(typeof devicePixelRatio==='number'?devicePixelRatio:1,[0.65,0.75,0.85,1.0][this.tier]??0.85)
+    const base=this._pixelRatioFor(this.quality)
     this.renderer.setPixelRatio(moving?Math.min(base,0.4):base)
+    this.renderer.setSize(WIDTH,HEIGHT,false)
   }
 
-  // 4-tier quality control: scales pixel ratio, shadow map, clearcoat, envMap, transmission.
-  setTier(tier) {
-    this.tier=tier
-    const dpr=typeof devicePixelRatio==='number'?devicePixelRatio:1
-    const maxRatio=this.software?([0.65,0.75,0.85,1.0][tier]??0.85):([1.0,1.25,1.5,2.0][tier]??1.5)
-    this.renderer.setPixelRatio(Math.min(dpr,this._moving&&this.software?0.4:maxRatio))
+  // Independent 3-preset graphics quality control: scales pixel ratio, shadow map, clearcoat, envMap, transmission, ember.
+  setQuality(quality) {
+    const q=['high','standard','eco'].includes(quality)?quality:'high'
+    this.quality=q
+    this.canvas.dataset.quality=q
+    const baseRatio=this._pixelRatioFor(q)
+    this.renderer.setPixelRatio(this._moving&&this.software?Math.min(baseRatio,0.4):baseRatio)
+    this.renderer.setSize(WIDTH,HEIGHT,false)
 
-    const shadowSizes=[0,512,1024,2048]
-    const shadowRes=this.software?0:(shadowSizes[tier]??1024)
+    const shadowSizes={eco:0,standard:1024,high:2048}
+    const shadowRes=this.software?0:shadowSizes[q]
     const shadowsOn=shadowRes>0
     this.renderer.shadowMap.enabled=shadowsOn
     this.keyLight.castShadow=shadowsOn
     if(shadowsOn) {
-      this.renderer.shadowMap.type=tier>=2?PCFSoftShadowMap:BasicShadowMap
+      this.renderer.shadowMap.type=q==='high'?PCFSoftShadowMap:BasicShadowMap
       if(this.keyLight.shadow.mapSize.width!==shadowRes) {
         this.keyLight.shadow.mapSize.set(shadowRes,shadowRes)
         if(this.keyLight.shadow.map) {
@@ -794,31 +805,35 @@ export class Stage3D {
       this.renderer.shadowMap.needsUpdate=true
     }
 
-    const coatScale=[0,0.4,0.85,1.0][tier]??0.85
+    const coatScale={eco:0,standard:0.6,high:1.0}[q]
     this.whiteMat.clearcoat=1.0*coatScale
     this.blackMat.clearcoat=0.48*coatScale
     this.marbleMat.clearcoat=0.35*coatScale
     this.boardMat.clearcoat=0.28*coatScale
     this.metalMat.clearcoat=0.4*coatScale
 
-    // Enable physical transmission on hardware GPUs at higher tiers; keep software GL fast.
-    const trans=this.software?0:[0,0,0.08,0.18][tier]??0
+    // Enable physical transmission on hardware GPUs at high quality; keep standard/eco/software fast.
+    const trans=this.software?0:({eco:0,standard:0,high:0.15}[q])
     if(this.whiteMat.transmission!==trans) {
       this.whiteMat.transmission=trans
       this.whiteMat.needsUpdate=true
     }
 
-    const env=[0.45,0.72,0.95,1.15][tier]??0.95
+    const env={eco:0.5,standard:0.85,high:1.1}[q]
     this.whiteMat.envMapIntensity=env*1.05
     this.blackMat.envMapIntensity=env
     this.marbleMat.envMapIntensity=env*0.9
     this.boardMat.envMapIntensity=env*0.85
     this.metalMat.envMapIntensity=env*1.15
 
+    this.emberEnabled=q!=='eco'
+    if(!this.emberEnabled) this.setEmber(0)
+
     this.render()
   }
 
   setEmber(opacity) {
+    if(!this.emberEnabled) opacity=0
     if(Math.abs(opacity-this.emberLevel)<0.005) return
     this.emberLevel=opacity
     const active=opacity>0.005

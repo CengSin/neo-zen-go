@@ -190,13 +190,16 @@ function initProgram(gl) {
 }
 
 export class Mist {
-  constructor() {
+  constructor(opts={}) {
     ensureNoise()
     this.sky=layer('back')
     this.front=layer('vapor')
     this.board=document.getElementById('stage')
     this.prev=0
+    this.quality=['high','standard','eco'].includes(opts.quality)?opts.quality:'high'
     this.adaptive=false
+    this.locked=Boolean(opts.locked)
+    this.onAutoEconomy=opts.onAutoEconomy??null
     this.slow=0
     this.travel=0
     this.goal=0
@@ -230,6 +233,18 @@ export class Mist {
     const renderer=this.gl?'webgl':'canvas'
     this.sky.canvas.dataset.renderer=renderer
     this.front.canvas.dataset.renderer=renderer
+  }
+
+  setQuality(quality,manual=false) {
+    this.quality=['high','standard','eco'].includes(quality)?quality:'high'
+    this.slow=0
+    if(manual) {
+      this.adaptive=false
+      if(this.quality==='high'||this.quality==='standard') this.locked=true
+    } else if(this.quality==='eco') {
+      this.adaptive=false
+    }
+    this.refresh=true
   }
 
   update(base,winner,density) {
@@ -330,13 +345,16 @@ export class Mist {
 
   render(now,intensity,motion,clear,cover,tension,shock) {
     const useGL=Boolean(this.gl&&!this.contextLost)
-    const minInterval=useGL?(intensity<.5?85:58):(this.adaptive?115:intensity<.5?95:62)
+    const effective=this.adaptive?'eco':this.quality
+    const minInterval=useGL
+      ?({high:58,standard:82,eco:115}[effective])
+      :({high:62,standard:90,eco:125}[effective])
     if(!this.refresh && this.level===intensity && this.cover===cover &&
        (!motion||!intensity||now-this.prev<minInterval)) return
     const costStart=performance.now()
     const width=useGL
-      ?(intensity<.5?192:intensity<1?256:320)
-      :(this.adaptive||intensity<.5?128:intensity<1?160:208)
+      ?({high:432,standard:304,eco:224}[effective])
+      :({high:256,standard:208,eco:160}[effective])
     const height=innerHeight>innerWidth?width:Math.round(width*246/432)
     if(this.sky.canvas.width!==width||this.sky.canvas.height!==height) {
       for(const l of [this.sky,this.front]) {
@@ -365,11 +383,12 @@ export class Mist {
     if(useGL) this.renderGL(width,height,r,scale,t,phase,strength,surge,depth,veil,sky,clear,shock)
     else this.render2D(width,height,r,scale,t,strength,surge,depth,veil,sky,clear,shock)
 
-    if(!this.adaptive && motion) {
-      this.slow=Math.max(0,this.slow+(performance.now()-costStart>16?1:-1))
+    if(!this.adaptive && !this.locked && this.quality!=='eco' && motion) {
+      this.slow=Math.max(0,this.slow+(performance.now()-costStart>28?1:-1))
       if(this.slow>=4) {
         this.adaptive=true
-        this.board.parentNode.classList.add('economy')
+        this.refresh=true
+        this.onAutoEconomy?.(true)
       }
     }
     return true

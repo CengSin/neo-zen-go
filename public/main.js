@@ -7,6 +7,7 @@ import {frame,overheadScale} from './camera.js'
 const $=id=>document.getElementById(id)
 const paths={
   influence:'M2 15q4-7 9-3t11-4M3 20q4-7 9-3t9-3M4 8q4-6 9-3t7-1',
+  quality:'M12 3 2 8l10 5 10-5-10-5ZM2 13l10 5 10-5M2 18l10 5 10-5',
   topDown:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
   perspective:'M12 2 2 7.5v9L12 22l10-5.5v-9ZM2 7.5 12 13l10-5.5M12 13v9',
   mix:'M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -32,17 +33,21 @@ for(const b of document.querySelectorAll('button[aria-label]')) b.title=b.ariaLa
 const field=$('playfield'),panel=$('panel'),scene=new Scene($('pieces'),field)
 const judgement=$('judgement'), room=$('room')
 const preferences='neo-zen-settings-v1'
-const settings={tier:2,volume:65,flat:false,mute:false,field:false}
+const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high'}
 const tiers=['关','低','中','高']
+const qualities=['high','standard','eco']
+const qualityNames={high:'高画质',standard:'标准',eco:'省电'}
 try {
   const stored=JSON.parse(localStorage.getItem(preferences))??{}
   for(const key of ['flat','mute','field']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
   if(stored.fx===false) settings.mute=true
   if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
   if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
+  if(qualities.includes(stored.quality)) settings.quality=stored.quality
 } catch {}
 const audio=new EffectsAudio(settings)
 scene.setTier(settings.tier)
+scene.setQuality(settings.quality)
 let replay=null
 let history=[start()],mode='cpu',review=false,finished=false,auto=false,backup,analysis=false
 let dead=new Set(),zoom=1.3,flatZoom=1,task,toastTimer,immersed=false
@@ -104,7 +109,32 @@ function switchCamera() {
   scene.setView(settings.flat)
   preferencesChanged()
 }
+function qualityLabel() {
+  const button=$('quality')
+  if(!button) return
+  const name=qualityNames[settings.quality]
+  button.textContent=name
+  button.ariaLabel=button.title='画面质量：'+name+(scene.autoEconomy?'（已自动省电）':'')+'，点击切换'
+  icon('quality')
+}
+function syncAutoEconomyBadge() {
+  const badge=$('autoEconomyBadge')
+  if(badge) badge.hidden=!scene.autoEconomy
+}
+function applyQuality(q,manual=true) {
+  settings.quality=q
+  scene.setQuality(q,manual)
+  qualityLabel()
+  syncAutoEconomyBadge()
+  preferencesChanged()
+}
+function cycleQuality() {
+  const next=qualities[(qualities.indexOf(settings.quality)+1)%qualities.length]
+  applyQuality(next,true)
+}
+scene.onQualityChange=()=>{qualityLabel();syncAutoEconomyBadge()}
 cameraLabel()
+qualityLabel()
 layout()
 addEventListener('resize',()=>{layout();scene.dirty=true;scene.ritual?.resize();if(scene.mist)scene.mist.refresh=true})
 function toast(text,ms=1700) {
@@ -190,7 +220,8 @@ function cancelEffects() {
   for(const el of document.querySelectorAll('.arrival')) el.classList.remove('arrival')
 }
 export function diagnostics() {
-  return {tier:scene.tier,tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
+  return {tier:scene.tier,quality:scene.quality,autoEconomy:Boolean(scene.autoEconomy),
+    tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
     paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
     pool:audio.pool.length,field:scene.aura.visible}
 }
@@ -355,7 +386,7 @@ function help() {
 }
 function menu() {
   const items=[
-    ['缩放与特效',(settings.flat?flatZoom:zoom).toFixed(1)+'× · '+tiers[settings.tier],effects],
+    ['缩放与特效',qualityNames[settings.quality]+' · '+(settings.flat?flatZoom:zoom).toFixed(1)+'× · '+tiers[settings.tier],effects],
     ['沉浸模式','',toggleView],
     ['对局信息','',info],
     ['玩法','',help]]
@@ -380,7 +411,7 @@ function preferencesChanged() {
   try {localStorage.setItem(preferences,JSON.stringify(settings))} catch {}
 }
 function effects() {
-  openPanel('音效与动效','')
+  openPanel('画面与音效','')
   const content=$('content')
   function buttons(names,selected,select) {
     const row=document.createElement('div')
@@ -406,12 +437,24 @@ function effects() {
   }
   buttons(['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)})
   slider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()})
+  content.append('画面质量')
+  buttons(qualities.map(q=>qualityNames[q]),i=>settings.quality===qualities[i],i=>{applyQuality(qualities[i],true)})
+  const note=document.createElement('div')
+  note.className='quality-note'
+  note.textContent='默认开启细腻材质与毛玻璃，低配设备可切换省电'
+  content.append(note)
+  const badge=document.createElement('div')
+  badge.id='autoEconomyBadge'
+  badge.className='auto-economy-badge'
+  badge.textContent='检测到帧率偏低，已自动进入省电模式；选择高画质或标准可恢复'
+  badge.hidden=!scene.autoEconomy
+  content.append(badge)
   content.append('动效强度')
   buttons(tiers,i=>scene.tier===i,i=>{settings.tier=i;scene.setTier(i)})
   if(settings.flat) slider('视角缩放',.75,1,.05,flatZoom,'×',v=>{flatZoom=v;layout()})
   else slider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
 }
-const actions={camera:switchCamera,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
+const actions={camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
   influence:()=>{
     settings.field=!settings.field
     updateField();preferencesChanged()
