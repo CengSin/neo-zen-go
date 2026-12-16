@@ -163,7 +163,7 @@ export class Scene {
       stone(c,this.view,p,color,lift,this.quality!=='eco')
       c.globalAlpha=alpha
     }
-    this.hover=-1;this.intensity=.8
+    this.hover=-1;this.intensity=.8;this.review=false
     this.boardFocused=false;this.focusPoint=-1
     this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
     this.impact=null
@@ -423,14 +423,14 @@ export class Scene {
     const x=(clientX-rect.left)*1280/rect.width,y=(clientY-rect.top)*720/rect.height
     return this.view.hit(x,y)
   }
-  update(state,impact,territory,dead,base,winner,legal) {
+  update(state,impact,territory,dead,base,winner,legal,review=false) {
     this.lights.clearRect(0,0,1280,720)
     this.lights.canvas.style.opacity=0
     this.lit=false
     this.clearMist=territory||!legal
     this.legal=legal??[]
     this.density=pressure(base,state.move,legal?.length??points.length-base.occupied)
-    this.state=state;this.territory=territory;this.dead=dead
+    this.state=state;this.territory=territory;this.dead=dead;this.review=Boolean(review)
     this.landed=false
     this.impact=impact&&state.last>=0&&this.ritual.animated?performance.now():null
     this.hover=-1;this.dirty=true
@@ -547,7 +547,22 @@ export class Scene {
       oval(c,x,y,4.5,4.5*roundness,null,board[last]===1?'#fff0b9':'#784c2b',1.3)
     }
     const p=this.hover
-    if(p!==-1 && !this.territory) {
+    if(p!==-1 && this.review) {
+      if(board[p]) {
+        for(const s of group(board,p).stones) {
+          const {center:{x,y,scale},roundness}=this.positions[s]
+          oval(c,x,y,20.5*scale,20.5*scale*roundness,null,'#090e12',3.2)
+          oval(c,x,y,20.5*scale,20.5*scale*roundness,null,'#ffe39c',1.7)
+        }
+        const {center:{x,y,scale},roundness}=this.positions[p]
+        oval(c,x,y,23*scale,23*scale*roundness,null,'#090e12',4)
+        oval(c,x,y,23*scale,23*scale*roundness,null,jade,2.2)
+      } else {
+        const {x,y,scale,slope}=this.positions[p]
+        oval(c,x,y,21*scale,21*slope*scale,null,'#090e12',3.6)
+        oval(c,x,y,21*scale,21*slope*scale,null,'#efcf97',2)
+      }
+    } else if(p!==-1 && !this.territory) {
       if(board[p]) inspect(c,this.state,p,this.positions)
       else {
         const {x,y,scale,slope}=this.positions[p]
