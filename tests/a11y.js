@@ -239,8 +239,149 @@ try {
   await page.keyboard.press('Enter')
   assert.match(await page.locator('#liveAlert').textContent(),/B12.*打劫/)
 
+  // 8. Responsive HUD accessibility: WCAG 2.2 SC 1.4.4 (200% zoom / rem text) & SC 2.5.8 (>=24x24px targets)
+  const hudPage=await browser.newPage({viewport:{width:1280,height:800}})
+  hudPage.setDefaultTimeout(8000)
+  hudPage.on('pageerror',err=>errors.push(err.message))
+  hudPage.on('response',r=>{if(!r.ok()&&r.status()!==304)errors.push(r.url()+' '+r.status())})
+  await hudPage.goto(url)
+  await hudPage.waitForFunction(()=>document.querySelector('#playfield').width===1920)
+  await hudPage.evaluate(async()=>{
+    window.stats=(await import(new URL('main.js',document.baseURI))).diagnostics
+  })
+
+  const measureHud=()=>hudPage.evaluate(()=>{
+    const vw=innerWidth,vh=innerHeight
+    const rect=el=>{
+      if(!el) return null
+      const style=getComputedStyle(el)
+      if(style.display==='none'||style.visibility==='hidden'||el.hidden) return null
+      const r=el.getBoundingClientRect()
+      if(r.width<=0||r.height<=0) return null
+      return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}
+    }
+    const buttons=[...document.querySelectorAll('#dock button,#controls button,#replay button,#bowls button')]
+      .map(b=>{
+        const r=rect(b)
+        return r?{id:b.id,width:r.width,height:r.height,left:r.left,top:r.top,right:r.right,bottom:r.bottom}:null
+      }).filter(Boolean)
+    const fonts={}
+    for(const [k,sel] of [['match','#match'],['counter','.counter'],['em','#black em'],['small','#black small'],['stat','.stat'],['dock','#dock'],['nav','#controls']]) {
+      const el=document.querySelector(sel)
+      if(el) fonts[k]=parseFloat(getComputedStyle(el).fontSize)
+    }
+    return {
+      vw,vh,
+      hudTransform:getComputedStyle(document.querySelector('#hud')).transform,
+      match:rect(document.querySelector('#match')),
+      header:rect(document.querySelector('#hud header')),
+      dock:rect(document.querySelector('#dock')),
+      bowls:rect(document.querySelector('#bowls')),
+      blackBowl:rect(document.querySelector('#blackBowl')),
+      whiteBowl:rect(document.querySelector('#whiteBowl')),
+      nav:rect(document.querySelector('#controls:not([hidden]), #replay:not([hidden])')),
+      base:(()=>{const r=document.querySelector('#base').getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}})(),
+      buttons,
+      fonts,
+    }
+  })
+  const overlaps=(a,b)=>Boolean(a&&b&&a.left<b.right-0.5&&a.right>b.left+0.5&&a.top<b.bottom-0.5&&a.bottom>b.top+0.5)
+  const insideViewport=(r,vw,vh)=>r.left>=-0.5&&r.top>=-0.5&&r.right<=vw+0.5&&r.bottom<=vh+0.5
+
+  // 8a. 1280x800 (100% zoom)
+  const m100=await measureHud()
+  assert.equal(m100.hudTransform,'none','#hud must not use scale transform at 1280x800')
+  for(const b of m100.buttons) {
+    assert.ok(b.width>=24&&b.height>=24,`1280x800 button #${b.id} (${b.width.toFixed(1)}x${b.height.toFixed(1)}) must be >=24x24`)
+  }
+  for(const [name,r] of Object.entries({match:m100.match,header:m100.header,dock:m100.dock,bowls:m100.bowls,nav:m100.nav})) {
+    assert.ok(r&&insideViewport(r,1280,800),`1280x800 ${name} must stay inside viewport`)
+  }
+  assert.equal(overlaps(m100.match,m100.header),false,'1280x800 #match and header must not overlap')
+  assert.equal(overlaps(m100.header,m100.dock),false,'1280x800 header and #dock must not overlap')
+  await hudPage.screenshot({path:'/tmp/hud-1280x800-3d.png'})
+
+  // Verify 200% text-only zoom (root font-size: 200%) scales rem HUD typography
+  await hudPage.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+  const mTextZoom=await measureHud()
+  for(const k of ['match','counter','em','small','stat','dock','nav']) {
+    assert.ok(Math.abs(mTextZoom.fonts[k]/m100.fonts[k]-2)<0.05,`root 200% font-size should double ${k} font size`)
+  }
+  await hudPage.evaluate(()=>{document.documentElement.style.fontSize=''})
+
+  // 8b. 1280x800 in 2D overhead mode: board must clear top HUD bars and bottom nav
+  await hudPage.locator('#camera').click()
+  await hudPage.waitForFunction(()=>window.stats().view===1)
+  const m100Flat=await measureHud()
+  assert.ok(m100Flat.base.top>=Math.max(m100Flat.header.bottom,m100Flat.dock.bottom)-0.5,'1280x800 2D board must clear top HUD')
+  assert.ok(m100Flat.base.bottom<=m100Flat.nav.top+0.5,'1280x800 2D board must clear bottom nav')
+  await hudPage.screenshot({path:'/tmp/hud-1280x800-2d.png'})
+
+  // 8c. 640x400 (200% zoom of 1280x800) in 2D and 3D modes
+  await hudPage.setViewportSize({width:640,height:400})
+  await hudPage.waitForTimeout(120)
+  const m200Flat=await measureHud()
+  assert.equal(m200Flat.hudTransform,'none','#hud must not use scale transform at 640x400')
+  for(const k of ['match','counter','em','small','stat','dock','nav']) {
+    assert.ok(Math.abs(m200Flat.fonts[k]-m100.fonts[k])<0.5,`640x400 ${k} CSS font-size must match 100% zoom so 200% browser zoom doubles visual size`)
+  }
+  for(const b of m200Flat.buttons) {
+    assert.ok(b.width>=24&&b.height>=24,`640x400 button #${b.id} (${b.width.toFixed(1)}x${b.height.toFixed(1)}) must be >=24x24`)
+  }
+  for(const [name,r] of Object.entries({match:m200Flat.match,header:m200Flat.header,dock:m200Flat.dock,bowls:m200Flat.bowls,nav:m200Flat.nav})) {
+    assert.ok(r&&insideViewport(r,640,400),`640x400 ${name} must stay inside viewport`)
+  }
+  assert.equal(overlaps(m200Flat.match,m200Flat.header),false,'640x400 #match and header must not overlap')
+  assert.equal(overlaps(m200Flat.header,m200Flat.dock),false,'640x400 header and #dock must not overlap')
+  assert.equal(overlaps(m200Flat.match,m200Flat.dock),false,'640x400 #match and #dock must not overlap')
+  assert.equal(overlaps(m200Flat.bowls,m200Flat.match),false,'640x400 #bowls and #match must not overlap')
+  assert.equal(overlaps(m200Flat.bowls,m200Flat.nav),false,'640x400 #bowls and nav must not overlap')
+  assert.ok(m200Flat.base.top>=Math.max(m200Flat.header.bottom,m200Flat.dock.bottom)-0.5,'640x400 2D board must clear top HUD')
+  assert.ok(m200Flat.base.bottom<=m200Flat.nav.top+0.5,'640x400 2D board must clear bottom nav')
+  assert.ok(m200Flat.blackBowl&&m200Flat.whiteBowl&&insideViewport(m200Flat.blackBowl,640,400)&&insideViewport(m200Flat.whiteBowl,640,400),'640x400 capture bowls must stay visible inside viewport')
+  await hudPage.screenshot({path:'/tmp/hud-640x400-2d.png'})
+
+  // Switch back to 3D at 640x400 and screenshot
+  await hudPage.locator('#camera').click()
+  await hudPage.waitForFunction(()=>window.stats().view===0)
+  await hudPage.screenshot({path:'/tmp/hud-640x400-3d.png'})
+
+  // 8d. Replay bar target sizes at 640x400
+  await hudPage.locator('#modes').click()
+  await hudPage.locator('#panel button').filter({hasText:'本地双人'}).first().click()
+  await hudPage.locator('#pass').click()
+  await hudPage.locator('#pass').click()
+  await hudPage.locator('#judgement').waitFor()
+  await hudPage.locator('#playback').click()
+  await hudPage.waitForFunction(()=>!document.querySelector('#replay').hidden)
+  const m200Replay=await measureHud()
+  for(const b of m200Replay.buttons) {
+    assert.ok(b.width>=24&&b.height>=24,`640x400 replay button #${b.id} (${b.width.toFixed(1)}x${b.height.toFixed(1)}) must be >=24x24`)
+  }
+  assert.ok(m200Replay.nav&&insideViewport(m200Replay.nav,640,400),'640x400 #replay must stay inside viewport')
+
+  // 8e. 320x256 narrow viewport: >=24x24px targets, no overlap/clipping
+  await hudPage.locator('#exitReplay').click()
+  await hudPage.locator('#judgement').waitFor()
+  await hudPage.locator('#again').click()
+  await hudPage.setViewportSize({width:320,height:256})
+  await hudPage.waitForTimeout(120)
+  const m320=await measureHud()
+  assert.equal(m320.hudTransform,'none','#hud must not use scale transform at 320x256')
+  for(const b of m320.buttons) {
+    assert.ok(b.width>=24&&b.height>=24,`320x256 button #${b.id} (${b.width.toFixed(1)}x${b.height.toFixed(1)}) must be >=24x24`)
+  }
+  for(const [name,r] of Object.entries({header:m320.header,dock:m320.dock,bowls:m320.bowls,nav:m320.nav})) {
+    assert.ok(r&&insideViewport(r,320,256),`320x256 ${name} must stay inside viewport`)
+  }
+  assert.equal(overlaps(m320.header,m320.dock),false,'320x256 header and #dock must not overlap')
+  assert.equal(overlaps(m320.header,m320.bowls),false,'320x256 header and #bowls must not overlap')
+  assert.equal(overlaps(m320.bowls,m320.dock),false,'320x256 #bowls and #dock must not overlap')
+  await hudPage.screenshot({path:'/tmp/hud-320x256-3d.png'})
+  await hudPage.close()
+
   assert.deepEqual(errors,[])
-  console.log('Accessibility tests passed: ARIA grid, single Tab stop, focus ring, reticle, clamped arrows, labels, live regions, review mode, ko/suicide alerts, and scoped shortcuts')
+  console.log('Accessibility tests passed: ARIA grid, single Tab stop, focus ring, reticle, clamped arrows, labels, live regions, review mode, ko/suicide alerts, scoped shortcuts, and responsive HUD zoom/targets')
   await page.close()
 } finally {
   if(errors.length) console.error(errors)
