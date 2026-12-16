@@ -148,10 +148,13 @@ function layout() {
   room.style.setProperty('--ui',ui)
   const sx=mobile?Math.min(w/805,h/755)*z:ui*z
   const sy=mobile?Math.min(sx*1.44,h/(immersed?610:710)*z):sx
-  const top=immersed?8:mobile?$('dock').getBoundingClientRect().bottom+12:98*ui
-  const bottom=immersed?8:mobile?h-$(replay===null?'controls':'replay').getBoundingClientRect().top+12:88*ui
-  const shift=mobile?(top-bottom)/2:0
-  const available=mobile?h-top-bottom:h-2*Math.max(top,bottom)
+  const headerRect=document.querySelector('#hud header').getBoundingClientRect()
+  const dockRect=$('dock').getBoundingClientRect()
+  const navRect=$(replay===null?'controls':'replay').getBoundingClientRect()
+  const top=immersed?8:Math.max(headerRect.bottom,dockRect.bottom)+12
+  const bottom=immersed?8:Math.max(8,h-(navRect.height?navRect.top:h)+12)
+  const shift=(top-bottom)/2
+  const available=Math.max(120,h-top-bottom)
   const fit=Math.min(w-12,available)/(2*frame*overheadScale)*flatZoom
   framing={sx,sy,fit,shift}
   compose(scene.view.t)
