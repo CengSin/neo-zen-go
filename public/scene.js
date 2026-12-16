@@ -164,6 +164,7 @@ export class Scene {
       c.globalAlpha=alpha
     }
     this.hover=-1;this.intensity=.8
+    this.boardFocused=false;this.focusPoint=-1
     this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
     this.impact=null
     this.ghost=surface(64,56,2)
@@ -394,6 +395,11 @@ export class Scene {
     this.mist?.update(base,winner,this.density)
     this.paint()
   }
+  setBoardFocus(focused,point=-1) {
+    this.boardFocused=Boolean(focused)
+    this.focusPoint=this.boardFocused?point:-1
+    this.dirty=true
+  }
   setCover(value) {
     this.cover=value
     this.dirty=true
@@ -473,8 +479,9 @@ export class Scene {
   frame(now) {
     const c=this.fx, {board,last}=this.state
     const marker=!this.cover && last!==null && last!==-1
+    const reticlePoint=this.boardFocused&&!this.cover?(this.hover!==-1?this.hover:this.focusPoint):-1
     if(this.hasGuides) c.clearRect(0,0,1280,720)
-    this.hasGuides=marker||this.impact!==null||this.hover!==-1
+    this.hasGuides=marker||this.impact!==null||this.hover!==-1||this.boardFocused
     this.playfield.style.opacity=this.hasGuides?1:0
     if(!this.hasGuides) return
     const intensity=this.territory?0:this.intensity
@@ -509,6 +516,31 @@ export class Scene {
         }
         oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#efa785':jade,1.45)
       }
+    } else if(p!==-1 && this.territory && board[p]) {
+      inspect(c,this.state,p,this.positions)
+    }
+    if(reticlePoint!==-1) {
+      const a=this.positions[reticlePoint]
+      const occupied=Boolean(board[reticlePoint])
+      const x=occupied?a.center.x:a.x
+      const y=occupied?a.center.y:a.y
+      const scale=occupied?a.center.scale:a.scale
+      const ratio=occupied?a.roundness:a.slope
+      const rx=22.5*scale,ry=rx*ratio
+      const ringColor=!occupied&&this.illegal&&!this.territory?'#ff9d78':'#efcf97'
+      oval(c,x,y,rx,ry,null,'#090e12',4.6)
+      oval(c,x,y,rx,ry,null,ringColor,2.2)
+      const tick=7*scale,tickY=tick*ratio
+      const drawTicks=(stroke,width)=>{
+        c.beginPath()
+        c.moveTo(x-rx-tick,y);c.lineTo(x-rx+2*scale,y)
+        c.moveTo(x+rx-2*scale,y);c.lineTo(x+rx+tick,y)
+        c.moveTo(x,y-ry-tickY);c.lineTo(x,y-ry+2*scale*ratio)
+        c.moveTo(x,y+ry-2*scale*ratio);c.lineTo(x,y+ry+tickY)
+        c.strokeStyle=stroke;c.lineWidth=width;c.lineCap='round';c.stroke()
+      }
+      drawTicks('#090e12',4.4)
+      drawTicks(ringColor,2)
     }
   }
 }

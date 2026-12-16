@@ -6,8 +6,15 @@ body {margin:0;overflow:hidden;user-select:none;-webkit-user-select:none;font-va
 .projection {will-change:transform}
 #hud {pointer-events:none;font-size:10.6px;color:#a7adae;text-shadow:0 1px 3px #000}
 #hud button {pointer-events:auto}
-canvas {position:absolute;inset:0;width:100%;height:100%;outline:none}
+canvas {position:absolute;inset:0;width:100%;height:100%}
 #playfield {touch-action:none}
+.sr-only,#boardGrid [role="gridcell"] {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none}
+#boardGrid {position:absolute;left:256px;top:192px;width:768px;height:368px;pointer-events:none;border-radius:14px}
+#room.flat #boardGrid {left:326px;top:46px;width:628px;height:628px}
+@media(max-aspect-ratio:5/4) {
+ #boardGrid {left:274px;width:732px}
+}
+#guides:has(:focus-visible) #boardGrid {outline:2.5px solid #efcf97;outline-offset:2px;box-shadow:0 0 0 5px #090e12,inset 0 0 0 2px #090e12}
 button {font:inherit;color:inherit;background:none;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:0;white-space:nowrap;border-radius:18px;transition:color .2s,background .2s;text-shadow:inherit;-webkit-tap-highlight-color:transparent}
 button:hover,button:focus-visible,button.on {color:#ffe6b7;background:#ffffff10}
 button:focus-visible {outline:1px solid #efcf97}
