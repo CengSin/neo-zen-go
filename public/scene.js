@@ -6,6 +6,7 @@ import {Mist,pressure} from './mist.js'
 
 import {camera,side,overhead} from './camera.js'
 import {Table} from './table.js'
+import {Stage3D} from './stage3d.js'
 
 export const positions=side.grid,flatPositions=overhead.grid
 const tau=2*Math.PI
@@ -45,7 +46,14 @@ function cap(color,i) {
   c.translate(21,21)
   oval(c,0,0,20,20,color===1?'#111317':'#bbb8b0')
   c.clip()
-  c.drawImage(atlas,u-w,v-b,w*2,b*2,-20,-20,40,40)
+  const hasAtlas=atlas.complete&&atlas.naturalWidth>0
+  if(hasAtlas) c.drawImage(atlas,u-w,v-b,w*2,b*2,-20,-20,40,40)
+  else {
+    const base=c.createRadialGradient(-5,-7,2,0,0,20)
+    if(color===1) {base.addColorStop(0,'#464e56');base.addColorStop(.5,'#191d22');base.addColorStop(1,'#090b0e')}
+    else {base.addColorStop(0,'#faf8f0');base.addColorStop(.65,'#dcd7c8');base.addColorStop(1,'#a8a496')}
+    c.fillStyle=base;c.fillRect(-20,-20,40,40)
+  }
   const rim=c.createLinearGradient(0,-20,0,20)
   rim.addColorStop(0,'#ffffff55');rim.addColorStop(.24,'#eeffff05');rim.addColorStop(.85,'#18090000');rim.addColorStop(1,'#25170644')
   c.fillStyle=rim;c.fillRect(-20,-20,40,40)
@@ -56,7 +64,8 @@ function cap(color,i) {
   sheen.addColorStop(.94,color===1?'#05090f77':'#675e4b30')
   sheen.addColorStop(1,color===1?'#aab9bf99':'#fff4cf84')
   c.fillStyle=sheen;c.fillRect(-1,-1,2,2)
-  return caps[color][i]=c.canvas
+  if(hasAtlas) caps[color][i]=c.canvas
+  return c.canvas
 }
 function lip(color) {
   if(lips[color]) return lips[color]
@@ -155,6 +164,7 @@ export class Scene {
     if(!tier&&this.impact!==null) {
       this.impact=null;this.paint()
     }
+    if(this.stage3d&&this.use3D) this.stage3d.setTier(tier)
     if(this.aura) this.aura.dirty=true
     if(this.ritual) this.ritual.dirty=true
   }
@@ -173,27 +183,86 @@ export class Scene {
     // Reversing mid-flight retraces the same arc without resetting the pose.
     this.phase=this.ritual.animated?Math.min(1,Math.max(0,this.phase+dir*elapsed/1450)):this.target
     const t=(1-Math.cos(Math.PI*this.phase))/2
+    const moving=this.phase!==this.target
     this.view=t===1?overhead:t===0?side:camera(t)
-    this.table.position(this.view)
+    if(!this.use3D||!moving) this.table.position(this.view)
+    else if(this.aura?.visible) this.aura.canvas.style.transform=this.view.matrix(0)
     this.layout(t)
     this.ritual.setView(this.positions)
-    if(this.state) this.paint()
+    if(this.use3D) {
+      this.stage3d.setMoving(moving)
+      this.stage3d.syncCamera(this.view)
+      this.stage3d.render()
+    } else if(this.state) this.paint()
     this.dirty=true
   }
+  _init2DStones() {
+    if(this.stones||!this.pieces) return
+    this.stones=this.pieces.getContext('2d')
+    this.stones.canvas.width=1600;this.stones.canvas.height=1200
+    this.stones.setTransform(2,0,0,2,-480,-120)
+  }
+  _enterFallback() {
+    this.use3D=false
+    this.stageEl?.classList.remove('webgl3d')
+    if(this.stageEl) this.stageEl.dataset.renderer='canvas'
+    this.table?.paintSurfaces(atlas,ebony)
+    this._init2DStones()
+    if(this.state) this.paint()
+  }
+  _exitFallback() {
+    if(!this.stage3d) return
+    this.use3D=true
+    this.stageEl?.classList.add('webgl3d')
+    if(this.stageEl) this.stageEl.dataset.renderer='webgl2'
+    this.stage3d.setTier(this.tier??2)
+    this.stage3d.syncCamera(this.view)
+    if(this.state) this.paint()
+    else this.stage3d.render()
+  }
   async init(cue,flat,layout) {
-    await atlas.decode()
     this.layout=layout
     this.mist=null
+    this.stageEl=document.getElementById('stage')
     this.ritual=new Ritual(this,positions,this.drawStone,cue)
     this.aura=new Influence(document.getElementById('aura'))
-    this.table=new Table(atlas,ebony)
-    // Limit the frequently repainted layers to the footprint of the grid.
-    this.lights=document.getElementById('lights').getContext('2d')
-    this.stones=this.pieces.getContext('2d')
-    for(const ctx of [this.lights,this.stones]) {
-      ctx.canvas.width=1600;ctx.canvas.height=1200
-      ctx.setTransform(2,0,0,2,-480,-120)
+
+    // Attempt unified Three.js WebGL2 PBR stage; fall back cleanly to Canvas 2D if unavailable.
+    this.use3D=false
+    this.stage3d=null
+    const stage3dCanvas=document.getElementById('stage3d')
+    if(stage3dCanvas) {
+      try {
+        this.stage3d=new Stage3D(stage3dCanvas,{
+          tier:this.tier??2,
+          onContextLost:()=>this._enterFallback(),
+          onContextRestored:()=>this._exitFallback(),
+        })
+        this.use3D=true
+        this.stageEl.classList.add('webgl3d')
+        this.stageEl.dataset.renderer='webgl2'
+        this.stage3d.upgradeTextures(ebony,atlas)
+      } catch {
+        this.stage3d=null
+        this.use3D=false
+      }
     }
+
+    if(!this.use3D) {
+      this.stageEl.classList.remove('webgl3d')
+      this.stageEl.dataset.renderer='canvas'
+      try {await atlas.decode()} catch {}
+      this.table=new Table(atlas,ebony,false)
+      this._init2DStones()
+    } else {
+      // Lazy table keeps geometry/aura plane transforms synced without allocating 2D canvases.
+      this.table=new Table(atlas,ebony,true)
+    }
+
+    // Limit the frequently repainted lights layer to the footprint of the grid.
+    this.lights=document.getElementById('lights').getContext('2d')
+    this.lights.canvas.width=1600;this.lights.canvas.height=1200
+    this.lights.setTransform(2,0,0,2,-480,-120)
     this.fx=this.playfield.getContext('2d')
     this.fx.canvas.width=1920;this.fx.canvas.height=1080
     this.fx.scale(1.5,1.5)
@@ -208,7 +277,10 @@ export class Scene {
         const surge=this.motion?Math.max(0,1-(now-this.ritual.shock)/2000):0
         const tension=Math.max(this.ritual.tension,surge)
         const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge)
-        if(refreshed||this.aura.dirty) this.aura.render(now,this.intensity,tension,this.motion)
+        if(refreshed||this.aura.dirty) {
+          this.aura.render(now,this.intensity,tension,this.motion)
+          if(this.use3D) this.stage3d.setEmber(this.aura.emberOpacity??0)
+        }
         if(this.mist&&(refreshed||moving)) this.paintLights(this.motion?now/1000:0)
         if(this.dirty||this.impact!==null) this.frame(now)
         this.prev=now;this.dirty=false
@@ -287,17 +359,29 @@ export class Scene {
     }
     c.globalAlpha=1
   }
-  paint() {
-    const c=this.stones,{board,last}=this.state
+  _territoryOwner() {
+    if(!this.territory) return null
+    const {board}=this.state
+    if(this.state.passes<2 && (!board.includes(1)||!board.includes(2))) return null
+    return score(board,this.dead).owner
+  }
+  paint(landing=null) {
+    const {board,last}=this.state
+    if(this.use3D) {
+      const drop=landing??(this.impact!==null&&!this.landed?{p:last,lift:37}:null)
+      this.stage3d.syncBoard(board,this.dead,drop,this._territoryOwner())
+      this.stage3d.render()
+      return
+    }
+    const c=this.stones
     c.clearRect(0,0,1280,720)
     for(const p of points) if(board[p]) shadow(c,this.positions[p])
     for(const p of points) if(board[p] && (this.impact===null||p!==last||this.landed)) {
       c.globalAlpha=this.dead.has(p)?.28:1
       this.drawStone(c,p,board[p]);c.globalAlpha=1
     }
-    if(this.territory) {
-      const {owner}=score(board,this.dead)
-      if(this.state.passes<2 && (!board.includes(1)||!board.includes(2))) return
+    const owner=this._territoryOwner()
+    if(owner) {
       for(const p of points) if(owner[p] && (!board[p]||this.dead.has(p))) {
         const {x,y,slope}=this.positions[p],h=slope*4
         c.fillStyle=owner[p]===1?'#06090c':'#f5efe0'
@@ -318,7 +402,9 @@ export class Scene {
       const ms=now-this.impact
       if(ms<135) {
         this.landed=false
-        this.drawStone(c,last,board[last],37*(1-(ms/135)**2))
+        const lift=37*(1-(ms/135)**2)
+        if(this.use3D) this.paint({p:last,lift})
+        else this.drawStone(c,last,board[last],lift)
       } else {
         if(!this.landed) {this.landed=true;this.paint()}
         const u=(ms-135)/950

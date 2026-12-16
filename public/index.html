@@ -7,9 +7,11 @@
 <title>十三路围棋 · 云墨道场</title>
 <link rel="preload" as="font" href="verdict.ttf" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
-<link rel="preload" as="image" href="dojo.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="dojo.jpg" fetchpriority="low">
+<link rel="modulepreload" href="/vendor/three.module.js">
 <link rel="modulepreload" href="main.js">
 <link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="stage3d.js">
 <link rel="modulepreload" href="camera.js">
 <link rel="modulepreload" href="table.js">
 <link rel="modulepreload" href="advisor.js">
@@ -26,6 +28,7 @@
 <main id="room">
   <canvas id="back" width="432" height="246" aria-hidden="true"></canvas>
   <div id="stage" class="projection">
+    <canvas id="stage3d" width="1280" height="720" aria-hidden="true"></canvas>
     <div id="foot" class="face"></div>
     <canvas id="slate"></canvas>
     <div id="ember" aria-hidden="true"></div>

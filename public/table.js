@@ -113,8 +113,9 @@ function board(c,ebony) {
 }
 
 export class Table {
-  constructor(atlas,ebony) {
+  constructor(atlas,ebony,lazy=false) {
     this.planes=[]
+    this.painted=false
     const plane=(id,half,z,depth)=>{
       const el=document.getElementById(id)
       const height=depth??half*2
@@ -123,8 +124,8 @@ export class Table {
       this.planes.push({el,z,front:depth?half:undefined})
       return el
     }
-    const surface=(id,half,z,draw)=>{
-      const el=plane(id,half,z)
+    this._surface=(id,half,draw)=>{
+      const el=document.getElementById(id)
       el.width=el.height=half*4
       const c=el.getContext('2d')
       c.setTransform(2,0,0,2,half*2,half*2)
@@ -132,14 +133,29 @@ export class Table {
       return c
     }
     plane('foot',slab,-47,96)
-    surface('slate',slab,-48,c=>slate(c,atlas))
+    plane('slate',slab,-48)
     plane('ember',frame,-46)
     plane('fascia',frame,-6,22)
-    surface('trim',frame,-7,surround)
+    plane('trim',frame,-7)
     plane('edge',wood,0,8)
-    const face=surface('base',wood,0,c=>board(c,ebony))
-    if(!ebony.complete) ebony.addEventListener('load',()=>board(face,ebony),{once:true})
+    plane('base',wood,0)
     plane('aura',wood,0)
+    if(!lazy) this.paintSurfaces(atlas,ebony)
+  }
+  paintSurfaces(atlas,ebony) {
+    if(this.painted) return
+    this.painted=true
+    const drawSlate=()=>{
+      this._surface('slate',slab,c=>slate(c,atlas))
+    }
+    if(atlas.complete&&atlas.naturalWidth) drawSlate()
+    else {
+      this._surface('slate',slab,c=>{c.fillStyle='#191a1c';c.fillRect(-slab,-slab,slab*2,slab*2)})
+      atlas.addEventListener('load',drawSlate,{once:true})
+    }
+    this._surface('trim',frame,surround)
+    const face=this._surface('base',wood,c=>board(c,ebony))
+    if(!ebony.complete) ebony.addEventListener('load',()=>board(face,ebony),{once:true})
   }
   position(view) {
     for(const {el,z,front} of this.planes) el.style.transform=view.matrix(z,front)

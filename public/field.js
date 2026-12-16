@@ -109,7 +109,8 @@ export class Influence {
     // surface shader until the influence or state of play changes.
     if(motion) this.phase+=Math.min(200,now-this.last)*(.00125+tension*.0054)
     this.last=now
-    this.ember.style.opacity=level*(.14+(.098-.05*tension)*Math.sin(this.phase))
+    this.emberOpacity=level*(.14+(.098-.05*tension)*Math.sin(this.phase))
+    this.ember.style.opacity=this.emberOpacity
     if(!this.dirty && Math.abs(this.heat-tension)<.12 && (tension || !this.heat)) return
     this.heat=tension
     document.getElementById('room').style.setProperty('--strain',tension*level)
