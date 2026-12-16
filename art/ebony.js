@@ -1,5 +1,5 @@
-// Bake projected ebony once, outside the browser. Pipe the PPM into cwebp.
-const w=1380,h=640,rgb=Buffer.alloc(w*h*3)
+// Bake orthographic ebony once, outside the browser. Pipe the PPM into cwebp.
+const wood=295,w=wood*4,h=wood*4,rgb=Buffer.alloc(w*h*3)
 let seed=2991
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 const lut=Float32Array.from({length:65536},()=>rand()-.5)
@@ -12,9 +12,9 @@ function noise(x,y) {
 const knots=[[-184,-64,21],[148,106,17],[58,-128,12],[-74,151,12],[221,-22,10]]
 const byte=n=>Math.round(Math.max(0,Math.min(n,255)))
 for(let j=0,k=0;j<h;j++){
-  const y=j/2+196,s=(236+(y-214)*.243)/270,v=(y-337)/s
+  const v=(j/2-wood)*.515
   for(let i=0;i<w;i++){
-    const u=(i/2-345)/s
+    const u=i/2-wood
     let x=u+noise(u*.008,v*.011)*13+noise(u*.018,v*.025)*3
     for(const [cx,cy,r] of knots) {
       const dx=u-cx,dy=(v-cy)*.4,d2=(dx*dx+dy*dy)/(r*r)
