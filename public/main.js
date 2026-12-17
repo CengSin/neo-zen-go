@@ -264,7 +264,7 @@ function draw(impact=false) {
   const ending=(review||finished)&&!playingBack
   const options=ending||playingBack?null:moveOptions(history)
   scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
-    finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal)
+    finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal,review&&!playingBack)
   updateGridLabels(s,options,playingBack)
   if(isBoardFocused()) {
     scene.setBoardFocus(true,activeCell)
@@ -434,7 +434,7 @@ function tally() {
   const detail='黑棋 '+total[1]+'　白棋 '+total[2]+'（含贴目）'
   if(review) {
     openPanel('校正计分',detail+'<br>已标记 '+dead.size+' 枚死子。',[
-      ['继续标记','点击整组标记',()=>{}],
+      ['继续标记','点击整组标记',()=>{setActiveCell(activeCell,{focus:true});hover(activeCell)}],
       ['确认结果',result(),()=>{finished=true;review=false;draw();tally()},true],
       ['继续对局',current().passes?'撤回停着':'撤回落子',undo]])
     return
@@ -468,7 +468,7 @@ function showReplay(index) {
 for(const [id,fn] of Object.entries({
   again:()=>auto?toggleDemo():reset(current().diagram,mode),
   playback:()=>showReplay(0),
-  correct:()=>{review=true;finished=false;draw()},
+  correct:()=>{review=true;finished=false;draw();setActiveCell(activeCell,{focus:true});hover(activeCell)},
   inspect:()=>{}
 })) $(id).onclick=()=>{judgement.close();uncover();fn()}
 $('first').onclick=()=>showReplay(0)
@@ -574,11 +574,15 @@ function select(p) {
   if(finished) return tally()
   if(review) {
     if(!s.board[p]) return tally()
-    const remove=dead.has(p)
     const chain=group(s.board,p).stones
-    for(const i of chain) remove?dead.delete(i):dead.add(i)
+    const markDead=!dead.has(p)
+    for(const i of chain) markDead?dead.add(i):dead.delete(i)
     draw()
-    announceStatus(coord(p)+' '+color(s.board[p])+'棋'+(remove?'已取消死子标记':'已标记为死子')+'，共 '+dead.size+' 枚死子')
+    setActiveCell(p)
+    hover(p)
+    const msg=coord(p)+' '+color(s.board[p])+'棋（'+chain.size+'子）'+(markDead?'已标记为死子':'已恢复活子')+'，共 '+dead.size+' 枚死子'
+    toast(msg)
+    announceStatus(msg)
     return
   }
   if(s.board[p]) {

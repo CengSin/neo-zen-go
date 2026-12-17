@@ -2,7 +2,8 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const url=process.env.URL||'http://127.0.0.1:8093'
 const args=process.env.TEST_HOST_IP?["--host-resolver-rules=MAP "+new URL(url).hostname+" "+process.env.TEST_HOST_IP]:[]
-const browser=await chromium.launch({args})
+const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined
+const browser=await chromium.launch({args,executablePath})
 const errors=[]
 try {
   for (const [width,height] of [[1280,720],[390,844],[844,390]]) {
@@ -140,8 +141,27 @@ try {
     assert.equal((await state()).move,5)
     await btn('exitReplay');await move(5)
     await btn('correct')
-    await put(1)
-    await put(13)
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('role')),'gridcell')
+    assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),84)
+    for(let i=0;i<6;i++) await page.keyboard.press('ArrowUp')
+    for(let i=0;i<5;i++) await page.keyboard.press('ArrowLeft')
+    assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),1)
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('#message').innerText(),/B13 黑棋（1子）已标记为死子/)
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')).dead),[1])
+    assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),1)
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('#message').innerText(),/B13 黑棋（1子）已恢复活子/)
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')).dead),[])
+    assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),1)
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('#message').innerText(),/B13 黑棋（1子）已标记为死子/)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),13)
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('#message').innerText(),/A12 黑棋（1子）已标记为死子/)
+    assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')).dead)).sort((a,b)=>a-b),[1,13])
     await btn('pass')
     await label('确认结果')
     await verdict.waitFor()
@@ -232,6 +252,24 @@ try {
       assert.equal(await alpha('lights'),false)
       await btn('pass');await btn('pass');await verdict.waitFor()
       await btn('again');await move(84)
+      // Verify keyboard dead-stone review works in CPU mode even when turn === WHITE
+      await page.evaluate(async()=>{
+        const {start,WHITE}=await import(new URL('go.js',document.baseURI))
+        const s=start()
+        s.board[84]=1;s.board[85]=1
+        s.turn=WHITE;s.passes=2;s.move=4
+        localStorage.setItem('neo-zen-local-v1',JSON.stringify({history:[s],mode:'cpu',finished:false,review:true,dead:[]}))
+      })
+      await page.reload();await ready();await move(4)
+      await page.keyboard.press('ArrowRight')
+      assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),84)
+      await page.keyboard.press('ArrowRight')
+      assert.equal(await page.evaluate(()=>Number(document.activeElement?.dataset.point)),85)
+      await page.keyboard.press('Enter')
+      assert.match(await page.locator('#message').innerText(),/H7 黑棋（2子）已标记为死子/)
+      assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')).dead)).sort((a,b)=>a-b),[84,85])
+      await page.waitForTimeout(100)
+      await page.screenshot({path:'/tmp/review-3d-group.png'})
       await page.evaluate(async()=>{
         const {start}=await import(new URL('go.js',document.baseURI))
         localStorage.setItem('neo-zen-local-v1',JSON.stringify({history:[start(true)],mode:'cpu',dead:[]}))

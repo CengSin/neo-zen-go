@@ -199,20 +199,36 @@ try {
   await page.locator('#correct').click()
   await page.waitForFunction(()=>!document.querySelector('#judgement').open)
 
-  // In review mode, focus board and exercise arrow navigation to B13 (point 1, Black stone)
-  await page.evaluate(()=>document.querySelector('#boardGrid [tabindex="0"]').focus())
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowLeft')
-  // Current activeCell is 1 (B13)
+  // Clicking #correct should move focus straight to the board's active gridcell (B13 = 1)
+  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('role')),'gridcell')
   assert.equal(await page.evaluate(()=>Number(document.activeElement.dataset.point)),1)
   assert.equal(await page.evaluate(()=>window.stats().hover),1,'hover should stay active in review mode')
   assert.match(await page.locator('[data-point="1"]').getAttribute('aria-label'),/B13，黑棋.*可标记死子/)
   await page.waitForTimeout(100)
+  // Review cursor must NOT draw liberty dots on adjacent empty intersection A13 (0)
+  const libertyAlpha=await page.evaluate(async()=>{
+    const {flatPositions}=await import(new URL('scene.js',document.baseURI))
+    const {x,y}=flatPositions[0]
+    const ctx=document.querySelector('#playfield').getContext('2d')
+    return ctx.getImageData(Math.round(x*1.5),Math.round(y*1.5),1,1).data[3]
+  })
+  assert.equal(libertyAlpha,0,'review mode should not draw liberty dots')
   await page.screenshot({path:'/tmp/a11y-2d-review-focus.png'})
 
   await page.keyboard.press('Enter')
   assert.match(await page.locator('[data-point="1"]').getAttribute('aria-label'),/B13，黑棋.*已标记死子/)
-  assert.match(await page.locator('#liveStatus').textContent(),/B13.*已标记为死子/)
+  assert.match(await page.locator('#message').textContent(),/B13 黑棋（1子）已标记为死子/)
+  assert.match(await page.locator('#liveStatus').textContent(),/B13 黑棋（1子）已标记为死子/)
+  assert.equal(await page.evaluate(()=>window.stats().hover),1,'hover must persist after toggling dead stone')
+
+  // Repeated Enter toggles back to alive without cursor jumping away
+  await page.keyboard.press('Enter')
+  assert.match(await page.locator('[data-point="1"]').getAttribute('aria-label'),/B13，黑棋.*可标记死子/)
+  assert.match(await page.locator('#message').textContent(),/B13 黑棋（1子）已恢复活子/)
+  assert.match(await page.locator('#liveStatus').textContent(),/B13 黑棋（1子）已恢复活子/)
+  assert.equal(await page.evaluate(()=>window.stats().hover),1)
+  await page.keyboard.press('Enter')
+  assert.match(await page.locator('[data-point="1"]').getAttribute('aria-label'),/B13，黑棋.*已标记死子/)
 
   // Navigate with ArrowDown+ArrowLeft to A12 (13) in review mode and toggle dead stone
   await page.keyboard.press('ArrowDown')
@@ -221,6 +237,7 @@ try {
   assert.equal(await page.evaluate(()=>window.stats().hover),13)
   await page.keyboard.press('Enter')
   assert.match(await page.locator('[data-point="13"]').getAttribute('aria-label'),/A12，黑棋.*已标记死子/)
+  assert.match(await page.locator('#message').textContent(),/A12 黑棋（1子）已标记为死子/)
 
   // 7. Test Ko aria-label & alert announcement
   await page.evaluate(async()=>{
