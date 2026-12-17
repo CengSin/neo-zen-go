@@ -14,4 +14,14 @@ RUN set -eu; \
     mv *.css *.js *.jpg *.webp *.ttf *.svg OFL.txt "assets/$version/"; \
     sed -i "s|<head>|<head><base href=\"/assets/$version/\">|" index.html
 COPY Caddyfile /etc/caddy/Caddyfile
+RUN set -eu; \
+    addgroup -g 10001 -S caddy; \
+    adduser -u 10001 -S -D -H -G caddy -s /sbin/nologin caddy; \
+    chown -R root:root /srv /etc/caddy/Caddyfile; \
+    find /srv -type d -exec chmod 0755 {} +; \
+    find /srv -type f -exec chmod 0644 {} +; \
+    chmod 0644 /etc/caddy/Caddyfile; \
+    mkdir -p /config /data; \
+    chown -R 10001:10001 /config /data
 EXPOSE 8080
+USER 10001:10001
