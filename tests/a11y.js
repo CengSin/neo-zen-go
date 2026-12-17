@@ -256,6 +256,106 @@ try {
   await page.keyboard.press('Enter')
   assert.match(await page.locator('#liveAlert').textContent(),/B12.*打劫/)
 
+  // 7b. Character key shortcuts (u / Space): focus scoping, modifier guards, and persisted Settings opt-out (WCAG 2.2 SC 2.1.4)
+  await page.locator('#modes').click()
+  await page.locator('#panel button').filter({hasText:'本地双人'}).first().click()
+  await page.locator('#panel button').filter({hasText:'开始新局'}).first().click()
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===0)
+
+  // Place one stone at G7 (84) so undo can be observed cleanly
+  await page.evaluate(()=>document.querySelector('#boardGrid [tabindex="0"]').focus())
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===1)
+
+  // Focus #camera: pressing 'u' or 'Space' must NOT undo or pass
+  await page.locator('#camera').focus()
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'camera')
+  await page.keyboard.press('u')
+  await page.waitForTimeout(80)
+  assert.equal(await page.locator('#move').textContent(),'1','u on #camera must not undo')
+  await page.keyboard.press(' ')
+  await page.waitForTimeout(80)
+  assert.equal(await page.locator('#move').textContent(),'1','Space on #camera must not pass')
+  // Restore camera view if Space activated the focused #camera button
+  if(await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-settings-v1'))?.flat)) {
+    await page.locator('#camera').click()
+  }
+
+  // Blur focus to document.body (outside board): 'u' and 'Space' must NOT undo or pass
+  await page.evaluate(()=>{document.activeElement?.blur()})
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true)
+  await page.keyboard.press('u')
+  await page.keyboard.press(' ')
+  await page.waitForTimeout(80)
+  assert.equal(await page.locator('#move').textContent(),'1','u and Space on document.body must not undo or pass')
+
+  // Focus board: modified keys (Ctrl/Alt/Meta + u/Space) must NOT undo or pass
+  await page.evaluate(()=>document.querySelector('#boardGrid [tabindex="0"]').focus())
+  for(const combo of ['Control+u','Alt+u','Meta+u','Control+Space','Alt+Space','Meta+Space']) {
+    await page.keyboard.press(combo)
+  }
+  await page.waitForTimeout(80)
+  assert.equal(await page.locator('#move').textContent(),'1','modifier + u/Space on board must be ignored')
+
+  // With board focus and shortcuts enabled (default), Space passes and u undoes
+  await page.keyboard.press(' ')
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===2)
+  await page.keyboard.press('u')
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===1)
+
+  // Open Settings, verify "快捷键" toggle defaults to 开启, switch to 关闭, screenshot, and reload
+  await page.locator('#mix').click()
+  await page.waitForFunction(()=>document.querySelector('#panel').open)
+  assert.match(await page.locator('#content').textContent(),/快捷键/)
+  const shortcutsOnBtn=page.locator('#content').getByRole('button',{name:'开启',exact:true})
+  const shortcutsOffBtn=page.locator('#content').getByRole('button',{name:'关闭',exact:true})
+  assert.equal(await shortcutsOnBtn.getAttribute('aria-pressed'),'true')
+  assert.equal(await shortcutsOffBtn.getAttribute('aria-pressed'),'false')
+  await shortcutsOffBtn.click()
+  assert.equal(await shortcutsOnBtn.getAttribute('aria-pressed'),'false')
+  assert.equal(await shortcutsOffBtn.getAttribute('aria-pressed'),'true')
+  await page.screenshot({path:'/tmp/a11y-settings-shortcuts.png'})
+  await page.locator('#close').click()
+  await page.waitForFunction(()=>!document.querySelector('#panel').open)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-settings-v1')).shortcuts),false)
+
+  // Reload and verify setting persists, u/Space are disabled even on board focus, while Arrow keys & Enter still work
+  await page.reload()
+  await page.waitForFunction(()=>document.querySelector('#playfield').width===1920)
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===1)
+  await page.locator('#mix').click()
+  await page.waitForFunction(()=>document.querySelector('#panel').open)
+  assert.equal(await page.locator('#content').getByRole('button',{name:'开启',exact:true}).getAttribute('aria-pressed'),'false')
+  assert.equal(await page.locator('#content').getByRole('button',{name:'关闭',exact:true}).getAttribute('aria-pressed'),'true')
+  await page.locator('#close').click()
+  await page.waitForFunction(()=>!document.querySelector('#panel').open)
+
+  await page.evaluate(()=>document.querySelector('#boardGrid [tabindex="0"]').focus())
+  const pointBeforeArrow=await page.evaluate(()=>Number(document.activeElement.dataset.point))
+  await page.keyboard.press('u')
+  await page.keyboard.press(' ')
+  await page.waitForTimeout(80)
+  assert.equal(await page.locator('#move').textContent(),'1','u and Space must be disabled on board focus when shortcuts are off')
+
+  // Arrow key + Enter must still navigate and place a stone on board focus
+  await page.keyboard.press('ArrowRight')
+  const pointAfterArrow=await page.evaluate(()=>Number(document.activeElement.dataset.point))
+  assert.notEqual(pointAfterArrow,pointBeforeArrow,'ArrowRight must still move focus when shortcuts are off')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>Number(document.querySelector('#move').textContent)===2)
+
+  // Verify help text mentions board focus and Settings opt-out
+  await page.locator('#menu').click()
+  await page.locator('#panel button').filter({hasText:'玩法'}).first().click()
+  assert.match(await page.locator('#content').textContent(),/聚焦棋盘.*设置.*快捷键/)
+  await page.locator('#close').click()
+
+  // Re-enable shortcuts in Settings and verify persistence
+  await page.locator('#mix').click()
+  await page.locator('#content').getByRole('button',{name:'开启',exact:true}).click()
+  await page.locator('#close').click()
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-settings-v1')).shortcuts),true)
+
   // 8. Responsive HUD accessibility: WCAG 2.2 SC 1.4.4 (200% zoom / rem text) & SC 2.5.8 (>=24x24px targets)
   const hudPage=await browser.newPage({viewport:{width:1280,height:800}})
   hudPage.setDefaultTimeout(8000)
