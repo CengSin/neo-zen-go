@@ -52,7 +52,7 @@ for(let r=0;r<N;r++) {
   }
   boardGrid.append(row)
 }
-const isBoardFocused=()=>boardGrid.contains(document.activeElement)
+const isBoardFocused=()=>document.activeElement===field||boardGrid.contains(document.activeElement)
 function setActiveCell(p,{focus=false}={}) {
   if(!Number.isInteger(p)||p<0||p>=N*N) return
   if(activeCell!==p) {
@@ -102,13 +102,13 @@ function updateGridLabels(s,options,playingBack) {
   }
 }
 const preferences='neo-zen-settings-v1'
-const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high'}
+const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high',shortcuts:true}
 const tiers=['关','低','中','高']
 const qualities=['high','standard','eco']
 const qualityNames={high:'高画质',standard:'标准',eco:'省电'}
 try {
   const stored=JSON.parse(localStorage.getItem(preferences))??{}
-  for(const key of ['flat','mute','field']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
+  for(const key of ['flat','mute','field','shortcuts']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
   if(stored.fx===false) settings.mute=true
   if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
   if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
@@ -482,7 +482,7 @@ function info() {
     (s.diagram?'<br>从第 84 手开始。':''))
 }
 function help() {
-  openPanel('玩法','点击落子，悬停或长按预览。点棋子查看气口。「禁」表示当前不能回提。<br>势场用墨色和冰青显示黑白影响范围，金线勾勒边缘。右上角可切换 2D 俯视与 3D 斜视，设置里可调音量与动效。<br>禁自杀与全局同形。微光提示可落子的空位。“更多”里可切换围空预览。<br>双方连续停手，或全盘只剩一两点的小眼且各组均有两眼时，自动结算。可校正死子。子空合计，白贴 6.5 目。<br>空格停一手，U 悔棋，Esc 返回。')
+  openPanel('玩法','点击落子，悬停或长按预览。点棋子查看气口。「禁」表示当前不能回提。<br>势场用墨色和冰青显示黑白影响范围，金线勾勒边缘。右上角可切换 2D 俯视与 3D 斜视，设置里可调音量与动效。<br>禁自杀与全局同形。微光提示可落子的空位。“更多”里可切换围空预览。<br>双方连续停手，或全盘只剩一两点的小眼且各组均有两眼时，自动结算。可校正死子。子空合计，白贴 6.5 目。<br>聚焦棋盘时，空格停一手、U 悔棋（可在设置中关闭快捷键），Esc 返回。')
 }
 function menu() {
   const items=[
@@ -551,6 +551,8 @@ function effects() {
   content.append(badge)
   content.append('动效强度')
   buttons(tiers,i=>scene.tier===i,i=>{settings.tier=i;scene.setTier(i)})
+  content.append('快捷键')
+  buttons(['开启','关闭'],i=>(i===0)===settings.shortcuts,i=>{settings.shortcuts=i===0})
   if(settings.flat) slider('视角缩放',.75,1,.05,flatZoom,'×',v=>{flatZoom=v;layout()})
   else slider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
 }
@@ -655,9 +657,12 @@ document.addEventListener('keydown',e=>{
   const inControl=e.target instanceof Element &&
     Boolean(e.target.closest('button,input,select,textarea,a,[contenteditable="true"]'))
   if(inControl) return
-  const modified=e.ctrlKey||e.metaKey||e.altKey
-  if(!modified&&(e.key==='u'||e.key==='U')) {undo();return}
-  if(!modified&&e.key===' '&&!e.repeat) {e.preventDefault();actions.pass();return}
+  if(e.ctrlKey||e.metaKey||e.altKey) return
+  if(isBoardFocused()) {
+    if(settings.shortcuts&&(e.key==='u'||e.key==='U')) {undo();return}
+    if(settings.shortcuts&&e.key===' ') {e.preventDefault();if(!e.repeat)actions.pass();return}
+    if(e.key==='Enter') {e.preventDefault();select(activeCell);return}
+  }
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
     e.preventDefault()
     const base=isBoardFocused()?activeCell:scene.hover
@@ -673,10 +678,6 @@ document.addEventListener('keydown',e=>{
     setActiveCell(next,{focus:true})
     hover(next)
     return
-  }
-  if(e.key==='Enter') {
-    const target=isBoardFocused()?activeCell:scene.hover
-    if(target>=0) {e.preventDefault();select(target)}
   }
 })
 await scene.init(cue,settings.flat,compose)
