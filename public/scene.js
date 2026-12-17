@@ -384,9 +384,8 @@ export class Scene {
         if(this.dirty||this.impact!==null) this.frame(now)
         this.prev=now;this.dirty=false
       }
-      if(!document.hidden && this.shouldContinue(now)) {
-        this.rafId=requestAnimationFrame(this._loop)
-      }
+      // Camera motion can already have queued a frame via the dirty setter.
+      if(this.shouldContinue(now)) this.wake()
     }
     this.reducedMotion.addEventListener?.('change',()=>{
       if(!this.motion&&this.impact!==null) {

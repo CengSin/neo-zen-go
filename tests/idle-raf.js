@@ -25,6 +25,8 @@ try {
       return orig(cb)
     }
     window.__resetRaf = () => { window.__rafCount = 0 }
+    // Observe a browser frame without counting the observer as app work.
+    window.__nextFrame = () => new Promise(resolve => orig(resolve))
   })
 
   // Start in local mode with tier: 0 to verify idle sleep right after startup.
@@ -132,6 +134,19 @@ try {
   const resumedTier2 = await measureRaf(600)
   assert.ok(resumedTier2 >= 10, `Expected rAF loop to resume when reduced motion is cleared, got ${resumedTier2}`)
 
+  // Camera movement marks the scene dirty during its own frame.
+  const cameraRequests = await page.evaluate(async () => {
+    document.querySelector('#camera').click()
+    const counts = []
+    for (let i = 0; i < 5; i++) {
+      window.__resetRaf()
+      await window.__nextFrame()
+      counts.push(window.__rafCount)
+    }
+    return counts
+  })
+  assert.deepEqual(cameraRequests, [1, 1, 1, 1, 1], 'Camera motion must schedule only one frame at a time')
+
   // 10. Static ko seal at tier: 0 should not keep rAF spinning.
   const koState = start()
   for (const i of [1, 13, 27]) koState.board[i] = 1
@@ -163,6 +178,7 @@ try {
     activeTier2,
     idleReducedMotion,
     resumedTier2,
+    cameraRequests,
     idleKoTier0,
   })
 } finally {
