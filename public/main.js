@@ -26,9 +26,74 @@ function icon(id,key=id) {
   b.querySelector('svg')?.remove()
   b.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[key]+'"/></svg>')
 }
+function setButtonLabel(el,visible,accessible) {
+  if(!el) return
+  const label=el.querySelector('span')
+  if(label) label.textContent=visible
+  else {
+    const svg=el.querySelector('svg')
+    el.textContent=visible
+    if(svg) el.prepend(svg)
+  }
+  el.setAttribute('aria-label',accessible)
+  el.title=accessible
+}
+function setToggleState(el,pressed) {
+  if(!el) return
+  const on=Boolean(pressed)
+  el.classList.toggle('on',on)
+  el.setAttribute('aria-pressed',String(on))
+}
+function setActiveTurn(turn) {
+  for(const [id,c] of [['black',BLACK],['white',WHITE]]) {
+    const el=$(id),active=turn===c
+    el.classList.toggle('active',active)
+    if(active) el.setAttribute('aria-current','true')
+    else el.removeAttribute('aria-current')
+    const state=el.querySelector('.turn-state')
+    if(state) state.textContent=active?'当前落子':''
+  }
+}
+function buildToggleGroup(legendText,names,selected,select) {
+  const group=document.createElement('fieldset')
+  group.className='setting-group'
+  const legend=document.createElement('legend')
+  legend.textContent=legendText
+  const row=document.createElement('div')
+  row.className='levels'
+  function refresh() {
+    Array.from(row.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(Boolean(selected(i)))))
+  }
+  names.forEach((name,i)=>{
+    const el=document.createElement('button')
+    el.type='button'
+    el.textContent=name
+    el.onclick=()=>{select(i);refresh();preferencesChanged()}
+    row.append(el)
+  })
+  group.append(legend,row)
+  refresh()
+  return group
+}
+function buildRangeSlider(name,min,max,step,value,unit,change) {
+  const label=document.createElement('label'),input=document.createElement('input')
+  Object.assign(input,{type:'range',min,max,step,value})
+  input.setAttribute('aria-label',name)
+  const format=v=>v+unit
+  input.setAttribute('aria-valuetext',format(input.value))
+  label.append(name+'　'+format(input.value),input)
+  input.oninput=()=>{
+    change(+input.value)
+    const text=format(input.value)
+    input.setAttribute('aria-valuetext',text)
+    label.firstChild.nodeValue=name+'　'+text
+  }
+  return label
+}
 for(const id in paths) if($(id)) icon(id)
 icon('show','view')
 for(const b of document.querySelectorAll('button[aria-label]')) b.title=b.ariaLabel
+setButtonLabel($('mix'),'设置','设置：音效与动效')
 
 const field=$('playfield'),panel=$('panel'),scene=new Scene($('pieces'),field)
 const judgement=$('judgement'), room=$('room')
@@ -170,8 +235,7 @@ function compose(t) {
 function cameraLabel() {
   const button=$('camera')
   room.classList.toggle('flat',settings.flat)
-  button.textContent=settings.flat?'3D':'2D'
-  button.ariaLabel=button.title=settings.flat?'切换到 3D 斜视':'切换到 2D 俯视'
+  setButtonLabel(button,settings.flat?'3D':'2D',settings.flat?'3D 斜视切换':'2D 俯视切换')
   icon('camera',settings.flat?'perspective':'topDown')
 }
 function switchCamera() {
@@ -247,18 +311,15 @@ function draw(impact=false) {
     $('last').disabled=$('next').disabled=replay===history.length-1
   }
   $('move').textContent=s.move
-  $('black').classList.toggle('active',s.turn===1)
-  $('white').classList.toggle('active',s.turn===2)
+  setActiveTurn(s.turn)
   $('matchType').textContent=auto?'自动演武':mode==='cpu'?'人机对弈':'本地双人'
   $('black').querySelector('em').textContent=auto?'黑棋 · 电脑':mode==='cpu'?'黑棋 · 你':'黑棋 · 棋手一'
   $('white').querySelector('em').textContent=auto||mode==='cpu'?'白棋 · 电脑':'白棋 · 棋手二'
-  $('demo').querySelector('span').textContent=auto?'暂停':'演武'
-  $('pass').querySelector('span').textContent=review?'确认':finished?'终局':'停一手'
-  $('pass').ariaLabel=$('pass').title=review?'确认计分':finished?'查看结果':'停一手'
+  setButtonLabel($('pass'),review?'确认':finished?'终局':'停一手',review?'确认计分':finished?'终局：查看结果':'停一手')
   icon('pass')
   if(review) $('pass').querySelector('path').setAttribute('d','M3 12l6 6 12-12')
-  $('demo').classList.toggle('on',auto);icon('demo',auto?'pause':'demo')
-  $('demo').ariaLabel=$('demo').title=auto?'暂停演武，返回原局':'自动演武'
+  setButtonLabel($('demo'),auto?'暂停':'演武',auto?'暂停演武，返回原局':'演武：自动演武')
+  setToggleState($('demo'),auto);icon('demo',auto?'pause':'demo')
   const base=evaluate(s)
   const {total}=score(s.board,dead)
   const ending=(review||finished)&&!playingBack
@@ -513,32 +574,11 @@ function preferencesChanged() {
 function effects() {
   openPanel('画面与音效','')
   const content=$('content')
-  function buttons(names,selected,select) {
-    const row=document.createElement('div')
-    row.className='levels'
-    function refresh() {
-      Array.from(row.children).forEach((el,i)=>el.setAttribute('aria-pressed',selected(i)))
-    }
-    names.forEach((name,i)=>{
-      const el=document.createElement('button')
-      el.textContent=name
-      el.onclick=()=>{select(i);refresh();preferencesChanged()}
-      row.append(el)
-    })
-    content.append(row);refresh()
-  }
-  function slider(name,min,max,step,value,unit,change) {
-    const label=document.createElement('label'),input=document.createElement('input')
-    Object.assign(input,{type:'range',min,max,step,value})
-    input.setAttribute('aria-label',name)
-    label.append(name+'　'+input.value+unit,input)
-    input.oninput=()=>{change(+input.value);label.firstChild.nodeValue=name+'　'+input.value+unit}
-    content.append(label)
-  }
-  buttons(['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)})
-  slider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()})
-  content.append('画面质量')
-  buttons(qualities.map(q=>qualityNames[q]),i=>settings.quality===qualities[i],i=>{applyQuality(qualities[i],true)})
+  content.append(
+    buildToggleGroup('音效开关',['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)}),
+    buildRangeSlider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()}),
+    buildToggleGroup('画面质量',qualities.map(q=>qualityNames[q]),i=>settings.quality===qualities[i],i=>{applyQuality(qualities[i],true)})
+  )
   const note=document.createElement('div')
   note.className='quality-note'
   note.textContent='默认开启细腻材质与毛玻璃，低配设备可切换省电'
@@ -549,12 +589,13 @@ function effects() {
   badge.textContent='检测到帧率偏低，已自动进入省电模式；选择高画质或标准可恢复'
   badge.hidden=!scene.autoEconomy
   content.append(badge)
-  content.append('动效强度')
-  buttons(tiers,i=>scene.tier===i,i=>{settings.tier=i;scene.setTier(i)})
-  content.append('快捷键')
-  buttons(['开启','关闭'],i=>(i===0)===settings.shortcuts,i=>{settings.shortcuts=i===0})
-  if(settings.flat) slider('视角缩放',.75,1,.05,flatZoom,'×',v=>{flatZoom=v;layout()})
-  else slider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
+  content.append(
+    buildToggleGroup('动效强度',tiers,i=>scene.tier===i,i=>{settings.tier=i;scene.setTier(i)}),
+    buildToggleGroup('快捷键',['开启','关闭'],i=>(i===0)===settings.shortcuts,i=>{settings.shortcuts=i===0}),
+    settings.flat
+      ? buildRangeSlider('视角缩放',.75,1,.05,flatZoom,'×',v=>{flatZoom=v;layout()})
+      : buildRangeSlider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
+  )
 }
 const actions={camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
   influence:()=>{

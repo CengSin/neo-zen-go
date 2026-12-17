@@ -497,8 +497,227 @@ try {
   await hudPage.screenshot({path:'/tmp/hud-320x256-3d.png'})
   await hudPage.close()
 
+  // 9. ARIA semantics: heading hierarchy, dialog labeling, HUD Label-in-Name (WCAG 2.5.3),
+  //    #demo aria-pressed, active-turn aria-current & sr-only, settings fieldset/legend, slider aria-valuetext & focus ring
+  const ariaPage=await browser.newPage({viewport:{width:1280,height:720}})
+  ariaPage.setDefaultTimeout(8000)
+  ariaPage.on('pageerror',err=>errors.push(err.message))
+  ariaPage.on('response',r=>{if(!r.ok()&&r.status()!==304)errors.push(r.url()+' '+r.status())})
+  await ariaPage.goto(url)
+  await ariaPage.waitForFunction(()=>document.querySelector('#playfield').width===1920)
+
+  // 9a. Single .sr-only <h1> inside <main id="room"> preceding any <h2>, and #panel aria-labelledby="panelTitle"
+  const docSemantics=await ariaPage.evaluate(()=>{
+    const h1s=[...document.querySelectorAll('h1')]
+    const h2=document.querySelector('h2')
+    const panel=document.querySelector('#panel')
+    const panelTitle=document.querySelector('#panelTitle')
+    return {
+      h1Count:h1s.length,
+      h1InMain:Boolean(h1s[0]&&document.querySelector('main#room')?.contains(h1s[0])),
+      h1SrOnly:Boolean(h1s[0]?.classList.contains('sr-only')),
+      h1Text:h1s[0]?.textContent?.trim(),
+      h1BeforeH2:Boolean(h1s[0]&&h2&&(h1s[0].compareDocumentPosition(h2)&Node.DOCUMENT_POSITION_FOLLOWING)),
+      panelLabelledBy:panel?.getAttribute('aria-labelledby'),
+      panelTitleTag:panelTitle?.tagName,
+      panelContainsTitle:Boolean(panel&&panelTitle&&panel.contains(panelTitle)),
+    }
+  })
+  assert.equal(docSemantics.h1Count,1,'page must have exactly one <h1>')
+  assert.equal(docSemantics.h1InMain,true,'<h1> must be inside <main id="room">')
+  assert.equal(docSemantics.h1SrOnly,true,'<h1> must have .sr-only class')
+  assert.equal(docSemantics.h1Text,'十三路围棋 · 云墨道场')
+  assert.equal(docSemantics.h1BeforeH2,true,'<h1> must precede any <h2>')
+  assert.equal(docSemantics.panelLabelledBy,'panelTitle')
+  assert.equal(docSemantics.panelTitleTag,'H2')
+  assert.equal(docSemantics.panelContainsTitle,true)
+
+  // Helper to verify WCAG 2.5.3 Label in Name on all visible HUD buttons with visible text
+  const assertHudLabelsInName=async context=>{
+    const mismatches=await ariaPage.evaluate(()=>{
+      const bad=[]
+      for(const b of document.querySelectorAll('#hud button')) {
+        if(b.hidden||getComputedStyle(b).display==='none') continue
+        const visible=b.textContent.trim()
+        const aria=b.getAttribute('aria-label')
+        if(visible&&aria&&!aria.includes(visible)) {
+          bad.push({id:b.id,visible,aria})
+        }
+      }
+      return bad
+    })
+    assert.deepEqual(mismatches,[],`WCAG 2.5.3 mismatch (${context}): ${JSON.stringify(mismatches)}`)
+  }
+  await assertHudLabelsInName('initial 3D')
+
+  // Verify specific HUD button labels & #camera 2D/3D toggle
+  const readBtn=id=>ariaPage.locator('#'+id).evaluate(el=>({
+    text:el.textContent.trim(),
+    aria:el.getAttribute('aria-label'),
+    title:el.getAttribute('title'),
+    pressed:el.getAttribute('aria-pressed'),
+    on:el.classList.contains('on'),
+  }))
+  const mixBtn=await readBtn('mix')
+  assert.equal(mixBtn.text,'设置')
+  assert.equal(mixBtn.aria,'设置：音效与动效')
+  assert.equal(mixBtn.title,'设置：音效与动效')
+
+  const cam3d=await readBtn('camera')
+  assert.equal(cam3d.text,'2D')
+  assert.equal(cam3d.aria,'2D 俯视切换')
+  await ariaPage.locator('#camera').click()
+  const cam2d=await readBtn('camera')
+  assert.equal(cam2d.text,'3D')
+  assert.equal(cam2d.aria,'3D 斜视切换')
+  await assertHudLabelsInName('2D view')
+  await ariaPage.locator('#camera').click()
+
+  // 9b. #demo aria-pressed synced with .on and Label in Name in idle & active states
+  const demoIdle=await readBtn('demo')
+  assert.equal(demoIdle.text,'演武')
+  assert.equal(demoIdle.aria,'演武：自动演武')
+  assert.equal(demoIdle.pressed,'false')
+  assert.equal(demoIdle.on,false)
+  await ariaPage.locator('#demo').click()
+  const demoActive=await readBtn('demo')
+  assert.equal(demoActive.text,'暂停')
+  assert.equal(demoActive.aria,'暂停演武，返回原局')
+  assert.equal(demoActive.pressed,'true')
+  assert.equal(demoActive.on,true)
+  await assertHudLabelsInName('demo active')
+  await ariaPage.locator('#demo').click()
+  const demoRestored=await readBtn('demo')
+  assert.equal(demoRestored.pressed,'false')
+  assert.equal(demoRestored.on,false)
+
+  // 9c. Active-turn aria-current="true" and .sr-only "当前落子" synced with .active
+  await ariaPage.locator('#modes').click()
+  await ariaPage.locator('#panel button').filter({hasText:'本地双人'}).first().click()
+  await ariaPage.waitForFunction(()=>Number(document.querySelector('#move').textContent)===0)
+  const readTurns=()=>ariaPage.evaluate(()=>({
+    black:{
+      active:document.querySelector('#black').classList.contains('active'),
+      ariaCurrent:document.querySelector('#black').getAttribute('aria-current'),
+      srText:document.querySelector('#black .sr-only')?.textContent?.trim(),
+    },
+    white:{
+      active:document.querySelector('#white').classList.contains('active'),
+      ariaCurrent:document.querySelector('#white').getAttribute('aria-current'),
+      srText:document.querySelector('#white .sr-only')?.textContent?.trim(),
+    },
+  }))
+  const turnBlack=await readTurns()
+  assert.deepEqual(turnBlack,{
+    black:{active:true,ariaCurrent:'true',srText:'当前落子'},
+    white:{active:false,ariaCurrent:null,srText:''},
+  })
+  // Pass once to advance turn to White
+  await ariaPage.locator('#pass').click()
+  await ariaPage.waitForFunction(()=>Number(document.querySelector('#move').textContent)===1)
+  const turnWhite=await readTurns()
+  assert.deepEqual(turnWhite,{
+    black:{active:false,ariaCurrent:null,srText:''},
+    white:{active:true,ariaCurrent:'true',srText:'当前落子'},
+  })
+
+  // 9d. #pass Label in Name in finished & review states
+  await ariaPage.locator('#pass').click()
+  await ariaPage.locator('#judgement').waitFor()
+  await ariaPage.locator('#inspect').click()
+  await ariaPage.waitForFunction(()=>!document.querySelector('#judgement').open)
+  const passFinished=await readBtn('pass')
+  assert.equal(passFinished.text,'终局')
+  assert.equal(passFinished.aria,'终局：查看结果')
+  assert.equal(passFinished.title,'终局：查看结果')
+  await assertHudLabelsInName('finished state')
+
+  await ariaPage.locator('#pass').click()
+  await ariaPage.locator('#judgement').waitFor()
+  await ariaPage.locator('#correct').click()
+  await ariaPage.waitForFunction(()=>!document.querySelector('#judgement').open)
+  const passReview=await readBtn('pass')
+  assert.equal(passReview.text,'确认')
+  assert.equal(passReview.aria,'确认计分')
+  await assertHudLabelsInName('review state')
+
+  // 9e. Settings dialog (#panel via #mix): aria-labelledby title, fieldset/legend groups, zero raw text nodes,
+  //     slider aria-valuetext init & input updates, and slider :focus-visible outline
+  await ariaPage.locator('#mix').click()
+  await ariaPage.waitForFunction(()=>document.querySelector('#panel').open)
+  const settingsAudit=await ariaPage.evaluate(()=>{
+    const panel=document.querySelector('#panel')
+    const titleId=panel.getAttribute('aria-labelledby')
+    const titleText=document.getElementById(titleId)?.textContent?.trim()
+    const content=document.querySelector('#content')
+    const rawTextNodes=[...content.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE&&n.nodeValue.trim().length>0).map(n=>n.nodeValue.trim())
+    const fieldsets=[...content.querySelectorAll('fieldset')].map(fs=>({
+      legend:fs.querySelector('legend')?.textContent?.trim(),
+      hasLevels:Boolean(fs.querySelector('.levels')),
+      buttons:[...fs.querySelectorAll('.levels button')].map(b=>({
+        text:b.textContent.trim(),
+        pressed:b.getAttribute('aria-pressed'),
+      })),
+    }))
+    const levelsOutsideFieldset=[...content.querySelectorAll('.levels')].filter(el=>!el.closest('fieldset')).length
+    const sliders=[...content.querySelectorAll('input[type="range"]')].map(el=>({
+      ariaLabel:el.getAttribute('aria-label'),
+      value:el.value,
+      valuetext:el.getAttribute('aria-valuetext'),
+    }))
+    return {titleId,titleText,rawTextNodes,fieldsets,levelsOutsideFieldset,sliders}
+  })
+  assert.equal(settingsAudit.titleId,'panelTitle')
+  assert.equal(settingsAudit.titleText,'画面与音效')
+  assert.deepEqual(settingsAudit.rawTextNodes,[],'#content must not contain raw text nodes')
+  assert.equal(settingsAudit.levelsOutsideFieldset,0,'all .levels rows must be inside a <fieldset>')
+  assert.deepEqual(settingsAudit.fieldsets.map(f=>f.legend),['音效开关','画面质量','动效强度','快捷键'])
+  for(const fs of settingsAudit.fieldsets) {
+    assert.equal(fs.hasLevels,true,`fieldset ${fs.legend} must contain .levels`)
+    assert.ok(fs.buttons.length>=2,`fieldset ${fs.legend} must have toggle buttons`)
+    for(const b of fs.buttons) {
+      assert.ok(b.pressed==='true'||b.pressed==='false',`button ${b.text} must have aria-pressed`)
+    }
+  }
+  assert.equal(settingsAudit.sliders.length,2)
+  assert.equal(settingsAudit.sliders[0].ariaLabel,'总音量')
+  assert.equal(settingsAudit.sliders[0].valuetext,settingsAudit.sliders[0].value+'%')
+  assert.equal(settingsAudit.sliders[1].ariaLabel,'视角缩放')
+  assert.equal(settingsAudit.sliders[1].valuetext,settingsAudit.sliders[1].value+'×')
+
+  // Focus first slider with keyboard to trigger :focus-visible and update value via ArrowRight
+  const volSlider=ariaPage.getByRole('slider',{name:'总音量'})
+  await volSlider.focus()
+  await ariaPage.keyboard.press('ArrowRight')
+  const volAfter=await volSlider.evaluate(el=>({
+    value:el.value,
+    valuetext:el.getAttribute('aria-valuetext'),
+    outlineStyle:getComputedStyle(el).outlineStyle,
+    outlineWidth:parseFloat(getComputedStyle(el).outlineWidth),
+  }))
+  assert.equal(volAfter.valuetext,volAfter.value+'%')
+  assert.notEqual(volAfter.valuetext,settingsAudit.sliders[0].valuetext,'总音量 aria-valuetext must update on input')
+  assert.notEqual(volAfter.outlineStyle,'none','range slider must have visible :focus-visible outline')
+  assert.ok(volAfter.outlineWidth>=1,'range slider outline width must be >= 1px')
+
+  const zoomSlider=ariaPage.getByRole('slider',{name:'视角缩放'})
+  await zoomSlider.focus()
+  await ariaPage.keyboard.press('ArrowRight')
+  const zoomAfter=await zoomSlider.evaluate(el=>({
+    value:el.value,
+    valuetext:el.getAttribute('aria-valuetext'),
+  }))
+  assert.equal(zoomAfter.valuetext,zoomAfter.value+'×')
+  assert.notEqual(zoomAfter.valuetext,settingsAudit.sliders[1].valuetext,'视角缩放 aria-valuetext must update on input')
+
+  await ariaPage.screenshot({path:'/tmp/a11y-settings-aria-desktop.png'})
+  await ariaPage.setViewportSize({width:390,height:844})
+  await ariaPage.waitForTimeout(100)
+  await ariaPage.screenshot({path:'/tmp/a11y-settings-aria-mobile.png'})
+  await ariaPage.close()
+
   assert.deepEqual(errors,[])
-  console.log('Accessibility tests passed: ARIA grid, single Tab stop, focus ring, reticle, clamped arrows, labels, live regions, review mode, ko/suicide alerts, scoped shortcuts, and responsive HUD zoom/targets')
+  console.log('Accessibility tests passed: ARIA grid, single Tab stop, focus ring, reticle, clamped arrows, labels, live regions, review mode, ko/suicide alerts, scoped shortcuts, responsive HUD zoom/targets, and dialog/HUD/settings ARIA semantics')
   await page.close()
 } finally {
   if(errors.length) console.error(errors)

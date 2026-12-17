@@ -55,6 +55,7 @@ dialog h2 {margin:0 0 20px;font-size:18px;font-weight:500;letter-spacing:2px;col
 #content b {font-size:18px;font-weight:500}
 #content span {font-size:12px;opacity:.68}
 input[type=range] {width:100%;accent-color:#dec59e;margin:12px 0}
+input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;border-radius:4px}
 #room {
  background:linear-gradient(180deg,#060c10ad,#07121666 34%,#0911158c 78%,#04080bdd),url(mountains.webp) center/100% 100% no-repeat,#101619;
 }
@@ -145,6 +146,8 @@ nav svg,#pass svg {width:19px;height:19px}
 #dock i {height:15px;border-left:1px solid #decc9944}
 #dock #mute {width:2.25rem;padding:0}
 #dock svg {stroke-width:1.6}
+#content fieldset {border:0;margin:0;padding:0;min-width:0}
+#content legend {padding:0;margin:0 0 7px;color:#e4d9c7;font-size:14px}
 #content .levels {display:flex;gap:5px}
 #content .levels button {flex:1;justify-content:center;padding:9px}
 #content .levels [aria-pressed=true],#content button[aria-pressed=true] {border-color:#dbba7d88;color:#f6d39c;background:#bea36120}
