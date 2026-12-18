@@ -245,8 +245,137 @@ try {
     await page.close()
   }
 
+  // 4. New Game dialog difficulty tier & Black/White toggles, playing as White, Undo, reload persistence, and zero new #hud buttons
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+    page.setDefaultTimeout(10000)
+    await attachErrorListeners(page)
+    await page.goto(url)
+    await waitReady(page)
+
+    const initialHudButtons = await page.locator('#hud button').count()
+
+    await page.locator('#modes').click()
+    await page.waitForFunction(() => document.querySelector('#panel').open)
+
+    // Verify tier and stone color toggle groups exist inside #panel
+    const dialogAudit = await page.evaluate(() => {
+      const legends = [...document.querySelectorAll('#panel fieldset legend')].map(el => el.textContent.trim())
+      return { legends }
+    })
+    assert.deepEqual(dialogAudit.legends, ['AI 棋力', '执子选择'])
+
+    // Select Advanced (高手) and White (执白后行)
+    await page.locator('#panel').getByRole('button', { name: '高手', exact: true }).click()
+    await page.locator('#panel').getByRole('button', { name: '执白后行', exact: true }).click()
+    await page.screenshot({ path: '/tmp/new-game-dialog.png' })
+
+    // Start CPU game as White
+    await page.locator('#panel button').filter({ hasText: '人机对弈' }).first().click()
+
+    // HUD labels update to AI Black and Human White, with no extra #hud buttons
+    assert.equal(await page.locator('#hud button').count(), initialHudButtons, '#hud must not add new buttons')
+    assert.equal(await page.locator('#black em').textContent(), '黑棋 · 电脑')
+    assert.equal(await page.locator('#white em').textContent(), '白棋 · 你')
+
+    // AI Black opens automatically on move 1 on a canonical star/3-4 point
+    await page.waitForFunction(() => Number(document.querySelector('#move').textContent) === 1)
+    const afterAiOpen = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('neo-zen-local-v1'))
+      return {
+        aiTier: saved.aiTier,
+        humanColor: saved.humanColor,
+        last: saved.history.at(-1).last,
+        turn: saved.history.at(-1).turn,
+      }
+    })
+    assert.equal(afterAiOpen.aiTier, 'advanced')
+    assert.equal(afterAiOpen.humanColor, 2)
+    assert.equal(afterAiOpen.turn, 2)
+    assert.ok([29, 35, 41, 42, 48, 49, 84, 119, 120, 126, 127, 133, 139].includes(afterAiOpen.last),
+      `AI Black opening should be on canonical star/3-4 point, got ${afterAiOpen.last}`)
+
+    await page.screenshot({ path: '/tmp/play-as-white.png' })
+
+    // Human White plays move 2 (choose an empty star/center point not occupied by move 1)
+    const whiteMove = afterAiOpen.last === 84 ? 42 : 84
+    await placeStone(page, whiteMove)
+    await page.waitForFunction(() => Number(document.querySelector('#move').textContent) === 2)
+    // AI Black responds with move 3
+    await page.waitForFunction(() => Number(document.querySelector('#move').textContent) === 3)
+
+    // Undo steps back to human White's turn at move 1
+    await page.locator('#undo').click()
+    await page.waitForFunction(() => Number(document.querySelector('#move').textContent) === 1)
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('neo-zen-local-v1')).history.at(-1).turn), 2)
+
+    // Reload restores history, difficulty tier, and human White color
+    await page.reload()
+    await waitReady(page)
+    assert.equal(await page.locator('#move').textContent(), '1')
+    assert.equal(await page.locator('#black em').textContent(), '黑棋 · 电脑')
+    assert.equal(await page.locator('#white em').textContent(), '白棋 · 你')
+    const diagAfterReload = await page.evaluate(() => window.__diag())
+    assert.equal(diagAfterReload.aiTier, 'advanced')
+    assert.equal(diagAfterReload.humanColor, 2)
+    await page.close()
+  }
+
+  // 5. Calibrated resignation displays a clear resignation ruling in #judgement
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+    page.setDefaultTimeout(10000)
+    await attachErrorListeners(page)
+    await page.goto(url)
+    await waitReady(page)
+
+    // Seed a hopeless position for White AI at move 60 with lowWinRateStreak=1 (advanced resigns at 2)
+    await page.evaluate(async () => {
+      const { start, BLACK, WHITE, N } = await import(new URL('go.js', document.baseURI))
+      const s = start()
+      s.move = 60
+      s.turn = WHITE
+      for (let p = 0; p < N * N; p++) {
+        const r = (p / N) | 0, c = p % N
+        if (r < 10 && (r + c) % 2 === 0) s.board[p] = BLACK
+      }
+      s.board[168] = WHITE
+      s.board[167] = WHITE
+      localStorage.setItem('neo-zen-local-v1', JSON.stringify({
+        history: [s],
+        mode: 'cpu',
+        aiTier: 'advanced',
+        humanColor: BLACK,
+        resigned: 0,
+        lowWinRateStreak: 1,
+        finished: false,
+        review: false,
+        dead: [],
+      }))
+    })
+    await page.reload()
+    await waitReady(page)
+
+    // White AI evaluates and resigns cleanly
+    await page.locator('#judgement').waitFor()
+    const ruling = await page.evaluate(() => ({
+      glyph: document.querySelector('#glyph').textContent,
+      outcome: document.querySelector('#outcome').textContent,
+      detail: document.querySelector('#detail').textContent,
+      perspective: document.querySelector('#perspective').textContent,
+      correctHidden: document.querySelector('#correct').hidden,
+    }))
+    assert.equal(ruling.glyph, '赢')
+    assert.equal(ruling.outcome, '黑中盘胜')
+    assert.match(ruling.detail, /白棋认输/)
+    assert.equal(ruling.perspective, '你执黑')
+    assert.equal(ruling.correctHidden, true)
+    await page.screenshot({ path: '/tmp/resign-judgement.png' })
+    await page.close()
+  }
+
   assert.deepEqual(errors, [], `Unexpected browser/CSP errors: ${errors.join('\n')}`)
-  console.log('Worker E2E tests passed: CSP compliance, module worker in CPU/demo, thinking badge, 500ms-delay cancellation (undo/openPanel/toggleDemo/reset), and sync fallback')
+  console.log('Worker E2E tests passed: CSP compliance, module worker in CPU/demo, thinking badge, 500ms-delay cancellation, sync fallback, New Game tier/color toggles, White play, reload persistence, and resignation ruling')
 } finally {
   if (errors.length) console.error(errors)
   await browser.close()

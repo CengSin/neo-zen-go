@@ -1,4 +1,4 @@
-import { chooseMoveCompact } from './go.js'
+import { chooseAiMove } from './ai.js'
 
 let latestRequestId = 0
 const cancelled = new Set()
@@ -20,21 +20,28 @@ export function handleAiMessage(data, post) {
     return
   }
   if (data.type !== 'search') return
-  const { requestId, board, turn, move, passes, historyHashes, tier } = data
+  const { requestId, board, turn, move, passes, last, historyHashes, tier, lowWinRateStreak } = data
   if (!Number.isInteger(requestId) || requestId <= latestRequestId || cancelled.has(requestId)) {
     cancelled.delete(requestId)
     return
   }
   latestRequestId = requestId
   try {
-    const t0 = performance.now()
-    const chosen = chooseMoveCompact({ board, turn, move, passes, historyHashes, tier })
-    const elapsedMs = performance.now() - t0
+    const result = chooseAiMove({ board, turn, move, passes, last, historyHashes, tier, lowWinRateStreak })
     if (cancelled.has(requestId)) {
       cancelled.delete(requestId)
       return
     }
-    post({ type: 'move', requestId, move: chosen, elapsedMs })
+    post({
+      type: 'move',
+      requestId,
+      move: result.move,
+      resign: result.resign,
+      winRate: result.winRate,
+      playouts: result.playouts,
+      lowWinRateStreak: result.lowWinRateStreak,
+      elapsedMs: result.elapsedMs,
+    })
   } catch (err) {
     post({ type: 'error', requestId, message: err?.message || String(err) })
   }

@@ -1,7 +1,8 @@
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
 import {evaluate} from './advisor.js'
-import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,chooseMove,historyZobristHashes,N,BLACK,WHITE,PASS,coord} from './go.js'
+import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,historyZobristHashes,N,BLACK,WHITE,PASS,coord} from './go.js'
+import {chooseAiMove,TIERS,TIER_IDS,normalizeTier} from './ai.js'
 import {Scene} from './scene.js'
 import {frame,overheadScale} from './camera.js'
 const $=id=>document.getElementById(id)
@@ -179,7 +180,7 @@ function updateGridLabels(s,options,playingBack) {
   }
 }
 const preferences='neo-zen-settings-v1'
-const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high',shortcuts:true}
+const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high',shortcuts:true,aiTier:'intermediate',humanColor:BLACK}
 const tiers=['关','低','中','高']
 const qualities=['high','standard','eco']
 const qualityNames={high:'高画质',standard:'标准',eco:'省电'}
@@ -190,20 +191,25 @@ try {
   if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
   if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
   if(qualities.includes(stored.quality)) settings.quality=stored.quality
+  if(TIER_IDS.includes(stored.aiTier)) settings.aiTier=stored.aiTier
+  if(stored.humanColor===BLACK||stored.humanColor===WHITE) settings.humanColor=stored.humanColor
 } catch {}
 const audio=new EffectsAudio(settings)
 scene.setTier(settings.tier)
 scene.setQuality(settings.quality)
 let replay=null
-let history=[start()],mode='cpu',review=false,finished=false,auto=false,backup,analysis=false
+let history=[start()],mode='cpu',aiTier=settings.aiTier,humanColor=settings.humanColor,resigned=0,lowWinRateStreak=0
+let review=false,finished=false,auto=false,backup,analysis=false
 let dead=new Set(),zoom=1.3,flatZoom=1,task,toastTimer,immersed=false
 const current=()=>history.at(replay??-1), color=c=>c===BLACK?'黑':'白'
-const modeName=()=>auto?'自动演武':mode==='cpu'?'人机对弈 · 你执黑':'本地双人'
+const aiColor=()=>mode==='cpu'?3-humanColor:0
+const aiTierName=t=>TIERS[normalizeTier(t).id].name
+const modeName=()=>auto?'自动演武':mode==='cpu'?'人机对弈 · '+aiTierName(aiTier)+' · 你执'+color(humanColor):'本地双人'
 const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
 const storage='neo-zen-local-v1'
 function save() {
   if(auto||replay!==null) return
-  try { localStorage.setItem(storage,JSON.stringify({history,mode,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
+  try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
 }
 function restore() {
   try {
@@ -211,8 +217,12 @@ function restore() {
     if(saved?.history?.at(-1)?.board?.length===169) {
       // Migrate the old untouched demo without discarding actual games.
       if(saved.history.length===1 && saved.history[0].diagram && !saved.explicitDiagram) return
-      history=saved.history;mode=saved.mode;finished=saved.finished
-      dead=new Set(saved.dead);review=(saved.review||current().passes>=2)&&!finished
+      history=saved.history;mode=saved.mode;finished=Boolean(saved.finished)
+      aiTier=TIER_IDS.includes(saved.aiTier)?saved.aiTier:settings.aiTier
+      humanColor=saved.humanColor===WHITE?WHITE:BLACK
+      resigned=saved.resigned===BLACK||saved.resigned===WHITE?saved.resigned:0
+      lowWinRateStreak=Number.isInteger(saved.lowWinRateStreak)&&saved.lowWinRateStreak>0?saved.lowWinRateStreak:0
+      dead=new Set(saved.dead);review=(saved.review||current().passes>=2)&&!finished&&!resigned
     }
   } catch {}
 }
@@ -304,7 +314,8 @@ function status() {
   else toast('',0)
 }
 function result() {
-  return verdict(score(current().board,dead).total).result
+  if(resigned) return color(3-resigned)+'中盘胜'
+  return verdict(score(current().board,dead).total,(!auto&&mode==='cpu')?humanColor:BLACK).result
 }
 function updateClock() {
   const s=current()
@@ -333,8 +344,8 @@ function draw(impact=false) {
   $('move').textContent=s.move
   setActiveTurn(s.turn)
   $('matchType').textContent=auto?'自动演武':mode==='cpu'?'人机对弈':'本地双人'
-  $('black').querySelector('em').textContent=auto?'黑棋 · 电脑':mode==='cpu'?'黑棋 · 你':'黑棋 · 棋手一'
-  $('white').querySelector('em').textContent=auto||mode==='cpu'?'白棋 · 电脑':'白棋 · 棋手二'
+  $('black').querySelector('em').textContent=auto?'黑棋 · 电脑':mode==='cpu'?(humanColor===BLACK?'黑棋 · 你':'黑棋 · 电脑'):'黑棋 · 棋手一'
+  $('white').querySelector('em').textContent=auto?'白棋 · 电脑':mode==='cpu'?(humanColor===WHITE?'白棋 · 你':'白棋 · 电脑'):'白棋 · 棋手二'
   setButtonLabel($('pass'),review?'确认':finished?'终局':'停一手',review?'确认计分':finished?'终局：查看结果':'停一手')
   icon('pass')
   if(review) $('pass').querySelector('path').setAttribute('d','M3 12l6 6 12-12')
@@ -344,8 +355,9 @@ function draw(impact=false) {
   const {total}=score(s.board,dead)
   const ending=(review||finished)&&!playingBack
   const options=ending||playingBack?null:getMoveOptions()
+  const winnerSign=finished&&!playingBack?(resigned?(resigned===WHITE?1:-1):Math.sign(total[1]-total[2])):0
   scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
-    finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal,review&&!playingBack)
+    winnerSign,options?.legal,review&&!playingBack)
   updateGridLabels(s,options,playingBack)
   if(isBoardFocused()) {
     scene.setBoardFocus(true,activeCell)
@@ -386,14 +398,15 @@ export function diagnostics() {
     tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
     paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
     pool:audio.pool.length,field:scene.aura.visible,hover:scene.hover,
-    aiWorker:Boolean(aiWorker),aiRequestId:activeRequestId,aiThinking:aiThinkingTurn}
+    aiWorker:Boolean(aiWorker),aiRequestId:activeRequestId,aiThinking:aiThinkingTurn,
+    aiTier,humanColor,resigned}
 }
 const AI_DELAY_CPU=790, AI_DELAY_DEMO=1540
 let aiWorker=null, workerFailed=false
 let activeRequestId=0, pendingRequest=null, commitTimer=null
 function isAiTurn() {
   return !panel.open && !judgement.open && !review && !finished && replay===null &&
-    (auto || (mode==='cpu' && current().turn===WHITE))
+    (auto || (mode==='cpu' && current().turn===aiColor()))
 }
 function ensureAiWorker() {
   if(aiWorker || workerFailed || typeof Worker!=='function') return aiWorker
@@ -420,7 +433,32 @@ function cancelAi() {
   }
   setThinking(0)
 }
-function commitAiMove(requestId,chosen,expectedMove,expectedTurn) {
+function runAiSync(s) {
+  return chooseAiMove({
+    board:Uint8Array.from(s.board),
+    turn:s.turn,
+    move:s.move,
+    passes:s.passes,
+    last:s.last??PASS,
+    historyHashes:historyZobristHashes(history),
+    tier:auto?'intermediate':aiTier,
+    lowWinRateStreak,
+  })
+}
+function finishResign(resignedColor) {
+  resigned=resignedColor
+  finished=true
+  cancelAi()
+  clearTimeout(toastTimer)
+  save()
+  scene.hover=-1;scene.legal=[];scene.dirty=true
+  scene.aura.update(scene.base,false)
+  scene.ritual.setPosition([],0)
+  announceStatus(color(resigned)+'棋认输，'+color(3-resigned)+'中盘胜')
+  draw()
+  tally()
+}
+function commitAiMove(requestId,reply,expectedMove,expectedTurn) {
   commitTimer=null
   if(requestId!==activeRequestId) return
   if(!isAiTurn()) { setThinking(0); return }
@@ -429,7 +467,12 @@ function commitAiMove(requestId,chosen,expectedMove,expectedTurn) {
   if(document.hidden) { schedule(); return }
   pendingRequest=null
   setThinking(0)
-  makeMove(chosen,true)
+  lowWinRateStreak=Number.isInteger(reply?.lowWinRateStreak)?reply.lowWinRateStreak:0
+  if(reply?.resign) {
+    finishResign(expectedTurn)
+    return
+  }
+  makeMove(reply.move,true)
 }
 function handleAiWorkerMessage(event) {
   const data=event.data
@@ -443,16 +486,16 @@ function handleAiWorkerMessage(event) {
     workerFailed=true
     try { aiWorker?.terminate() } catch {}
     aiWorker=null
-    const chosen=chooseMove(history)
+    const reply=runAiSync(s)
     const remaining=Math.max(0,req.minDelay-(performance.now()-req.startedAt))
-    if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,chosen,req.move,req.turn),remaining)
-    else commitAiMove(req.requestId,chosen,req.move,req.turn)
+    if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,reply,req.move,req.turn),remaining)
+    else commitAiMove(req.requestId,reply,req.move,req.turn)
     return
   }
   if(data.type!=='move') return
   const remaining=Math.max(0,req.minDelay-(performance.now()-req.startedAt))
-  if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,data.move,req.move,req.turn),remaining)
-  else commitAiMove(req.requestId,data.move,req.move,req.turn)
+  if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,data,req.move,req.turn),remaining)
+  else commitAiMove(req.requestId,data,req.move,req.turn)
 }
 function handleAiWorkerError() {
   workerFailed=true
@@ -464,9 +507,9 @@ function handleAiWorkerError() {
     task=setTimeout(()=>{
       if(req.requestId!==activeRequestId || !isAiTurn()) return
       if(document.hidden) { schedule(); return }
-      pendingRequest=null
-      setThinking(0)
-      makeMove(chooseMove(history),true)
+      const s=current()
+      if(s.move!==req.move || s.turn!==req.turn) { setThinking(0); return }
+      commitAiMove(req.requestId,runAiSync(s),req.move,req.turn)
     },remaining)
   }
 }
@@ -484,24 +527,22 @@ function schedule() {
     const board=Uint8Array.from(s.board)
     const historyHashes=historyZobristHashes(history)
     worker.postMessage(
-      {type:'search',requestId,board,turn:s.turn,move:s.move,passes:s.passes,historyHashes,tier:{level:'default'}},
+      {type:'search',requestId,board,turn:s.turn,move:s.move,passes:s.passes,last:s.last??PASS,historyHashes,tier:auto?'intermediate':aiTier,lowWinRateStreak},
       [board.buffer,historyHashes.buffer]
     )
   } else {
     task=setTimeout(()=>{
       if(requestId!==activeRequestId || !isAiTurn()) return
       if(document.hidden) { schedule(); return }
-      pendingRequest=null
-      setThinking(0)
-      makeMove(chooseMove(history),true)
+      commitAiMove(requestId,runAiSync(current()),s.move,s.turn)
     },minDelay)
   }
 }
 function makeMove(p,computer=false) {
   if(finished||review) return
   const s=current()
-  if(!computer && (auto||mode==='cpu'&&s.turn===WHITE)) {
-    const msg=auto?'请先暂停演武':'白棋思考中'
+  if(!computer && (auto||mode==='cpu'&&s.turn!==humanColor)) {
+    const msg=auto?'请先暂停演武':color(s.turn)+'棋思考中'
     announceAlert(msg)
     return toast(msg)
   }
@@ -560,15 +601,19 @@ function undo() {
   }
   cancelAi()
   cancelEffects()
-  do {history.pop()} while(mode==='cpu'&&current().turn===WHITE&&history.length>1)
+  do {history.pop()} while(mode==='cpu'&&current().turn!==humanColor&&history.length>1)
+  resigned=0;lowWinRateStreak=0
   analysis=finished=review=false;dead.clear()
   draw()
   announceStatus('已悔棋，第 '+current().move+' 手，轮到'+color(current().turn)+'棋')
 }
-function reset(diagram,kind) {
+function reset(diagram,kind,nextTier=aiTier,nextColor=humanColor) {
   cancelAi()
   cancelEffects()
   auto=false;backup=null;mode=kind
+  aiTier=normalizeTier(nextTier).id
+  humanColor=nextColor===WHITE?WHITE:BLACK
+  resigned=0;lowWinRateStreak=0
   analysis=finished=review=false;dead.clear();history=[start(diagram)]
   draw();toast(modeName())
 }
@@ -576,10 +621,10 @@ function toggleDemo() {
   cancelAi()
   cancelEffects()
   if(!auto) {
-    backup={history,mode,review,finished,dead,analysis}
-    history=[start(true)];dead=new Set();review=finished=analysis=false;auto=true
+    backup={history,mode,aiTier,humanColor,resigned,lowWinRateStreak,review,finished,dead,analysis}
+    history=[start(true)];dead=new Set();resigned=0;lowWinRateStreak=0;review=finished=analysis=false;auto=true
   } else {
-    ;({history,mode,review,finished,dead,analysis}=backup)
+    ;({history,mode,aiTier,humanColor,resigned,lowWinRateStreak,review,finished,dead,analysis}=backup)
     auto=false;backup=null
   }
   draw()
@@ -600,18 +645,41 @@ function openPanel(title,desc,items=[]) {
   }
   if(!panel.open) panel.showModal()
 }
-function newGame(diagram,kind) {
-  const begin=()=>reset(diagram,kind)
+function newGame(diagram,kind,nextTier=settings.aiTier,nextColor=settings.humanColor) {
+  const begin=()=>reset(diagram,kind,nextTier,nextColor)
   if(!(backup?.finished??finished) && (backup?.history||history).length>1)
     openPanel('开始新局','当前对局的进度会被替换。',[['继续原局','',()=>{}],['开始新局','',begin,true]])
   else begin()
 }
 function modes() {
-  openPanel('新局','',[
-    ['人机对弈','空盘 · 执黑先行',()=>newGame(false,'cpu'),true],
+  openPanel('新局','')
+  const content=$('content')
+  let cpuNoteEl=null
+  const updateNotes=()=>{
+    if(cpuNoteEl) cpuNoteEl.textContent='空盘 · '+(settings.humanColor===BLACK?'执黑先行':'执白后行')
+  }
+  content.append(
+    buildToggleGroup('AI 棋力',TIER_IDS.map(id=>TIERS[id].name),i=>settings.aiTier===TIER_IDS[i],i=>{settings.aiTier=TIER_IDS[i];updateNotes()}),
+    buildToggleGroup('执子选择',['执黑先行','执白后行'],i=>(i===0?BLACK:WHITE)===settings.humanColor,i=>{settings.humanColor=i===0?BLACK:WHITE;updateNotes()})
+  )
+  const items=[
+    ['人机对弈','空盘 · '+(settings.humanColor===BLACK?'执黑先行':'执白后行'),()=>newGame(false,'cpu',settings.aiTier,settings.humanColor),true],
     ['本地双人','空盘 · 黑白轮流',()=>newGame(false,'local')],
-    ['人机续弈','第 84 手',()=>newGame(true,'cpu')],
-    ['双人续弈','第 84 手',()=>newGame(true,'local')]])
+    ['人机续弈','第 84 手',()=>newGame(true,'cpu',settings.aiTier,settings.humanColor)],
+    ['双人续弈','第 84 手',()=>newGame(true,'local')]]
+  items.forEach(([label,note,fn,primary],idx)=>{
+    const button=document.createElement('button')
+    button.textContent=label
+    if(note) {
+      const b=document.createElement('span')
+      b.textContent=note
+      button.append(b)
+      if(idx===0) cpuNoteEl=b
+    }
+    if(primary) button.className='primary'
+    button.onclick=()=>{panel.close();fn()}
+    content.append(button)
+  })
 }
 function tally() {
   const {total}=score(current().board,dead)
@@ -623,14 +691,24 @@ function tally() {
       ['继续对局',current().passes?'撤回停着':'撤回落子',undo]])
     return
   }
-  const {glyph,result:outcome}=verdict(total)
+  const perspective=(!auto&&mode==='cpu')?humanColor:BLACK
+  let glyph,outcome,rulingDetail
+  if(resigned) {
+    const winner=3-resigned
+    glyph=winner===perspective?'赢':'输'
+    outcome=color(winner)+'中盘胜'
+    rulingDetail=color(resigned)+'棋认输 · 第 '+current().move+' 手'
+  } else {
+    ;({glyph,result:outcome}=verdict(total,perspective))
+    rulingDetail=detail
+  }
   judgement.dataset.glyph=glyph
   $('glyph').textContent=glyph
   $('outcome').textContent=outcome
-  $('perspective').textContent=auto?'演武 · 黑方':mode==='cpu'?'你执黑':'棋手一 · 黑方'
-  $('detail').textContent=detail
+  $('perspective').textContent=auto?'演武 · 黑方':mode==='cpu'?'你执'+color(humanColor):'棋手一 · 黑方'
+  $('detail').textContent=rulingDetail
   $('correct').textContent='校正死子'+(dead.size?'（'+dead.size+'）':'')
-  $('correct').hidden=auto
+  $('correct').hidden=auto||Boolean(resigned)
   $('again').textContent=auto?'返回原局':'再来一局'
   if(scene.intensity) {
     scene.setCover(1)
@@ -761,7 +839,7 @@ function select(p) {
 }
 function hover(p) {
   if(!scene.state) return
-  if(finished||auto||(!review&&mode==='cpu'&&current().turn===WHITE)) p=-1
+  if(finished||auto||(!review&&mode==='cpu'&&current().turn!==humanColor)) p=-1
   if(scene.hover===p) return
   scene.hover=p;scene.dirty=true
   scene.illegal=p>=0&&!review&&!current().board[p]&&!scene.legal.includes(p)
