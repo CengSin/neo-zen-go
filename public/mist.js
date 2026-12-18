@@ -90,6 +90,7 @@ void main(){
   float sky=uState.w;
 
   float blackShare=uBalance.x;
+  float viewT=uBalance.y;
   float pass=uBalance.z;
   float clear=uBalance.w;
 
@@ -136,16 +137,19 @@ void main(){
     float alpha=clamp((sky+wave*.28)*clamp(.48+cloud*.63,0.,1.),0.,1.);
     gl_FragColor=vec4(rgb,alpha);
   }else{
+    float interiorMask=smoothstep(.65,1.55,radius);
+    float playMask=mix(mix(.08,1.,interiorMask),1.,surge);
     float reach=smoothstep(0.,1.,radius*.83+depth*1.42+cloud*.61-1.02);
-    float baseOpacity=veil*(.09+.91*reach)*clamp(.32+cloud*.82,0.,1.);
+    float baseOpacity=veil*(.09+.91*reach)*clamp(.32+cloud*.82,0.,1.)*playMask;
     // Subtle high-frequency drifting wisp filaments across the board (0 when depth==0).
     float wispField=nSample(vec2(q.x*3.6+curls*48.-t*14.,q.y*3.9+roll*52.+t*6.));
     float wispGate=smoothstep(.15,.85,sin(t*.42+vUv.x*3.4-vUv.y*2.1+a*2.2)*.5+.5);
     float wisp=smoothstep(.14,.52,wispField)*wispGate;
-    float opacity=baseOpacity+wisp*strength*depth*.042;
+    float opacity=baseOpacity+wisp*strength*depth*.042*playMask*(1.-.75*viewT);
     float sweep=smoothstep(0.,1.,surge*1.8+.38*radius+.46*cloud-.8);
     float alpha=opacity+(1.-opacity)*sweep*surge;
-    float maxVapor=mix(.137,1.,surge);
+    float baseMaxVapor=mix(.137,.055,viewT);
+    float maxVapor=mix(baseMaxVapor,1.,surge);
     alpha=clear>.5?0.:clamp(min(alpha,maxVapor),0.,1.);
     gl_FragColor=vec4(rgb,alpha);
   }
@@ -262,7 +266,7 @@ export class Mist {
     this.refresh=true
   }
 
-  renderGL(w,h,r,scale,t,phase,strength,surge,depth,veil,sky,clear,shock) {
+  renderGL(w,h,r,scale,t,phase,strength,surge,depth,veil,sky,clear,shock,viewT) {
     const gl=this.gl,u=this.uniforms
     if(this.glCanvas.width!==w||this.glCanvas.height!==h) {
       this.glCanvas.width=w;this.glCanvas.height=h
@@ -274,7 +278,7 @@ export class Mist {
     gl.uniform4f(u.uState,depth,surge,veil,sky)
 
     // Pass 0: #back
-    gl.uniform4f(u.uBalance,this.blackShare,this.balance,0,0)
+    gl.uniform4f(u.uBalance,this.blackShare,viewT,0,0)
     gl.drawArrays(gl.TRIANGLES,0,3)
     this.sky.c.clearRect(0,0,w,h)
     this.sky.c.drawImage(this.glCanvas,0,0,w,h)
@@ -282,20 +286,21 @@ export class Mist {
     // Pass 1: #vapor
     this.front.c.clearRect(0,0,w,h)
     if(!clear) {
-      gl.uniform4f(u.uBalance,this.blackShare,this.balance,1,0)
+      gl.uniform4f(u.uBalance,this.blackShare,viewT,1,0)
       gl.drawArrays(gl.TRIANGLES,0,3)
       this.front.c.drawImage(this.glCanvas,0,0,w,h)
     }
   }
 
-  render2D(w,h,r,scale,t,strength,surge,depth,veil,sky,clear,shock) {
+  render2D(w,h,r,scale,t,strength,surge,depth,veil,sky,clear,shock,viewT) {
     if(this.sky.image?.width!==w||this.sky.image.height!==h) for(const l of [this.sky,this.front]) {
       l.image=l.c.createImageData(w,h)
     }
     const sx=innerWidth/w,sy=innerHeight/h
     const rw=Math.max(1,r.width),rh=Math.max(1,r.height)
     const split=.05+.9*this.blackShare+(this.blackShare-.5)*.65*surge
-    const maxVapor=.137+(1-.137)*surge
+    const baseMaxVapor=.137+(.055-.137)*viewT
+    const maxVapor=baseMaxVapor+(1-baseMaxVapor)*surge
     const back=this.sky.image.data,front=this.front.image.data
     for(let y=0,j=0;y<h;y++) {
       const py=(y+.5)*sy,vy=(y+.5)/h
@@ -331,10 +336,12 @@ export class Mist {
         if(clear) {
           front[j+3]=0
         } else {
+          const interiorMask=smooth((radius-.65)/.90)
+          const playMask=(.08+.92*interiorMask)*(1-surge)+surge
           const reach=smooth(radius*.83+depth*1.42+cloud*.61-1.02)
           const wispGate=smooth((Math.sin(t*.42+vx*3.4-vy*2.1+a*2.2)*.5+.5-.15)/.7)
           const wisp=smooth((sample(q*3.6-t*14,z*3.9+t*6)-.14)/.38)*wispGate
-          const opacity=veil*(.09+.91*reach)*clamp(.32+cloud*.82)+wisp*strength*depth*.042
+          const opacity=veil*(.09+.91*reach)*clamp(.32+cloud*.82)*playMask+wisp*strength*depth*.042*playMask*(1-.75*viewT)
           const sweep=smooth(surge*1.8+.38*radius+.46*cloud-.8)
           const alpha=Math.min(maxVapor,opacity+(1-opacity)*sweep*surge)
           front[j+3]=255*clamp(alpha)
@@ -346,13 +353,14 @@ export class Mist {
     else this.front.c.putImageData(this.front.image,0,0)
   }
 
-  render(now,intensity,motion,clear,cover,tension,shock) {
+  render(now,intensity,motion,clear,cover,tension,shock,viewT=0) {
     const useGL=Boolean(this.gl&&!this.contextLost)
     const effective=this.adaptive?'eco':this.quality
     const minInterval=useGL
       ?({high:58,standard:82,eco:115}[effective])
       :({high:62,standard:90,eco:125}[effective])
-    if(!this.refresh && this.level===intensity && this.cover===cover &&
+    const vt=clamp(viewT)
+    if(!this.refresh && this.level===intensity && this.cover===cover && Math.abs((this.viewT??0)-vt)<.005 &&
        (!motion||!intensity||now-this.prev<minInterval)) return
     const costStart=performance.now()
     const width=useGL
@@ -366,7 +374,7 @@ export class Mist {
     }
     const elapsed=Math.min(180,now-this.prev)
     const step=motion&&this.prev?1-Math.exp(-elapsed/700):1
-    this.prev=now;this.level=intensity;this.refresh=false;this.cover=cover
+    this.prev=now;this.level=intensity;this.refresh=false;this.cover=cover;this.viewT=vt
     this.balance=(this.balance??this.goal)*(1-step)+this.goal*step
     this.blackShare=(this.blackShare??this.shareGoal)*(1-step)+this.shareGoal*step
     this.density=(this.density??this.target)*(1-step)+this.target*step
@@ -383,8 +391,8 @@ export class Mist {
     const veil=strength*depth*(.14+.86*surge)
     const sky=strength*(.16+.34*depth+.36*surge)
 
-    if(useGL) this.renderGL(width,height,r,scale,t,phase,strength,surge,depth,veil,sky,clear,shock)
-    else this.render2D(width,height,r,scale,t,strength,surge,depth,veil,sky,clear,shock)
+    if(useGL) this.renderGL(width,height,r,scale,t,phase,strength,surge,depth,veil,sky,clear,shock,vt)
+    else this.render2D(width,height,r,scale,t,strength,surge,depth,veil,sky,clear,shock,vt)
 
     if(!this.adaptive && !this.locked && this.quality!=='eco' && motion) {
       this.slow=Math.max(0,this.slow+(performance.now()-costStart>28?1:-1))

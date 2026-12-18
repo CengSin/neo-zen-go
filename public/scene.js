@@ -67,17 +67,17 @@ function cap(color,i) {
     c.fillStyle=base;c.fillRect(-20,-20,40,40)
   }
   const rim=c.createLinearGradient(0,-20,0,20)
-  rim.addColorStop(0,color===1?'#fff4e40a':'#ffffff66')
-  rim.addColorStop(.24,color===1?'#ffe8cc02':'#eeffff0a')
+  rim.addColorStop(0,color===1?'#fff4e408':'#fffdf62e')
+  rim.addColorStop(.24,color===1?'#ffe8cc02':'#fff8ec08')
   rim.addColorStop(.85,'#18090000')
-  rim.addColorStop(1,color===1?'#2a1a0c28':'#25170638')
+  rim.addColorStop(1,color===1?'#2a1a0c28':'#25170644')
   c.fillStyle=rim;c.fillRect(-20,-20,40,40)
   c.scale(20,20)
   const sheen=c.createRadialGradient(-.16,-.26,.08,0,0,1)
-  sheen.addColorStop(0,color===1?'#d8cfc208':'#fffdf57a')
-  sheen.addColorStop(.74,color===1?'#02020466':'#ede4d81c')
-  sheen.addColorStop(.94,color===1?'#01010299':'#675e4b28')
-  sheen.addColorStop(1,color===1?'#5a524838':'#fff4cf84')
+  sheen.addColorStop(0,color===1?'#d8cfc208':'#fffdf548')
+  sheen.addColorStop(.74,color===1?'#02020466':'#e6dccb18')
+  sheen.addColorStop(.94,color===1?'#01010299':'#5c524236')
+  sheen.addColorStop(1,color===1?'#4a423828':'#f4e6c63a')
   c.fillStyle=sheen;c.fillRect(-1,-1,2,2)
   if(hasAtlas||color===1) caps[color][i]=c.canvas
   return c.canvas
@@ -100,8 +100,8 @@ function stone(c,view,p,color,lift=0,specular=true) {
   c.drawImage(lip(color),x-r,y-h+rim,2*r,2*h)
   c.drawImage(cap(color,i),x-r,y-h,2*r,2*h)
   if(specular) {
-    c.globalAlpha*=color===1?.14:.32
-    const w=r*(color===1?.24:.57),b=h*(color===1?.17+.08*view.t:.36+.18*view.t)
+    c.globalAlpha*=color===1?.12*(1-.25*view.t):.24*(1-.28*view.t)
+    const w=r*(color===1?.24:.52),b=h*(color===1?.17+.08*view.t:.34+.16*view.t)
     c.drawImage(reflection,x-w-r*(.30*view.t+.12+a.worldX/1200),y-b-h*(.44-.08*view.t),2*w,2*b)
   }
 }
@@ -113,6 +113,8 @@ function highlight() {
 const reflection=highlight()
 // Directional penumbra shadow aligned with 3D keyLight (-220,-340,680) -> (+X, +Y) world = (+screenX, -screenY) in 2D.
 const SHADOW_ANGLE_2D=Math.atan2(-340,220)
+const SHADOW_COS_2D=Math.cos(SHADOW_ANGLE_2D)
+const SHADOW_SIN_2D=Math.sin(SHADOW_ANGLE_2D)
 function contact() {
   const c=surface(104,104,2)
   c.save()
@@ -128,13 +130,15 @@ function contact() {
   return c.canvas
 }
 const shade=contact()
-function shadow(c,a,cluster=0) {
+function shadow(c,a,cluster=0,t=0) {
   const {x,y,scale:s,slope}=a,h=s*slope
-  c.drawImage(shade,x-52*s,y-52*h,104*s,104*h)
+  const shift=5.0*t*s
+  const sx=x+shift*SHADOW_COS_2D, sy=y+shift*SHADOW_SIN_2D*slope
+  c.drawImage(shade,sx-52*s,sy-52*h,104*s,104*h)
   if(cluster>0) {
     const prev=c.globalAlpha
     c.globalAlpha*=Math.min(.26,.11+cluster*.05)
-    c.drawImage(shade,x-44*s,y-44*h,88*s,88*h)
+    c.drawImage(shade,sx-44*s,sy-44*h,88*s,88*h)
     c.globalAlpha=prev
   }
 }
@@ -305,6 +309,7 @@ export class Scene {
       this.stage3d.syncCamera(this.view)
       this.stage3d.render()
     } else if(this.state) this.paint()
+    if(this.mist) this.mist.refresh=true
     this.dirty=true
   }
   _init2DStones() {
@@ -399,7 +404,7 @@ export class Scene {
       if(this.state && (this.dirty || this.aura.dirty || this.impact!==null || this.motion && this.cover<1 && this.state.passes<2 && this.intensity) && (!this.prev || now-this.prev>22 || this.dirty || this.aura.dirty || this.impact!==null)) {
         const surge=this.motion?Math.max(0,1-(now-this.ritual.shock)/2000):0
         const tension=Math.max(this.ritual.tension,surge)
-        const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge)
+        const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge,this.view.t)
         if(refreshed||this.aura.dirty) {
           this.aura.render(now,this.intensity,tension,this.motion)
           if(this.use3D) this.stage3d.setEmber(this.aura.emberOpacity??0)
@@ -534,7 +539,7 @@ export class Scene {
       if(col<N-1&&board[p+1]&&!this.dead.has(p+1)) cluster++
       if(row>0&&board[p-N]&&!this.dead.has(p-N)) cluster++
       if(row<N-1&&board[p+N]&&!this.dead.has(p+N)) cluster++
-      shadow(c,this.positions[p],cluster)
+      shadow(c,this.positions[p],cluster,this.view.t)
     }
     for(const p of points) if(board[p] && (this.impact===null||p!==last||this.landed)) {
       c.globalAlpha=this.dead.has(p)?.28:1
