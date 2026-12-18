@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {start} from '../public/go.js'
 const url=process.env.URL||'http://127.0.0.1:8093'
 const args=process.env.TEST_HOST_IP?['--host-resolver-rules=MAP '+new URL(url).hostname+' '+process.env.TEST_HOST_IP]:[]
-const browser=await chromium.launch({args})
+const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined
+const browser=await chromium.launch({args,executablePath})
 try {
   const page=await browser.newPage()
   const errors=[]
@@ -77,12 +78,16 @@ try {
     await option(name)
     assert.equal((await stats()).tier,i)
   }
-  assert.equal(await page.getByText('音乐',{exact:true}).count(),0)
+  assert.equal(await page.locator('#content').getByRole('button',{name:'环境开启',exact:true}).getAttribute('aria-pressed'),'true')
+  assert.equal(await page.locator('#content').getByRole('button',{name:'环境关闭',exact:true}).getAttribute('aria-pressed'),'false')
+  assert.equal(await page.getByRole('slider',{name:'环境音量'}).count(),1)
+  await page.screenshot({path:'/tmp/zen-audio-settings.png'})
   await option('静音')
   await button('close')
   await put(15)
   assert.equal((await event('land')).played,false)
   assert.equal((await stats()).tension,1)
+  const koCutoff=(await stats()).ambientCutoff
   assert.equal(await page.locator('#ritual').getAttribute('data-ko'),'14')
   await put(14)
   assert.equal((await event('forbidden')).played,false)
@@ -92,8 +97,16 @@ try {
   await button('mix')
   await option('音效开启')
   await button('close')
-  await page.waitForTimeout(1100)
+  // Ambient soundscape is active and measurably audible at idle after unlock.
+  await page.waitForFunction(()=>window.stats().active===0&&window.stats().ambientActive===true)
+  await page.waitForFunction(()=>window.peak()>.0001)
+  // Toggling ambient off silences idle output while keeping transient FX enabled.
+  await button('mix')
+  await option('环境关闭')
+  await button('close')
+  await page.waitForTimeout(450)
   assert.equal((await stats()).active,0)
+  assert.equal((await stats()).ambientActive,false)
   assert.ok(await page.evaluate(()=>window.peak()<.00001))
   await put(14)
   assert.equal((await event('forbidden',2)).played,true)
@@ -102,13 +115,57 @@ try {
   assert.ok((await event('tight',2)).played)
   await put(155)
   assert.ok((await event('thread')).played)
+  // Re-enable ambient and verify master mute silences both ambient and cues.
+  await button('mix')
+  await option('环境开启')
+  await button('close')
+  await page.waitForFunction(()=>window.stats().ambientActive===true&&window.peak()>.0001)
   await button('mute')
   await put(14)
   assert.equal((await event('bowl',2)).played,false)
   assert.equal(await page.locator('#wTaken').textContent(),'1')
+  await page.waitForTimeout(350)
   assert.ok(await page.evaluate(()=>window.peak()<.00001))
   await button('mute')
-  console.log('WebGL field, audio unlock, tiers, ko seal, blocked sound, forcing exchange, idle silence and mute passed')
+  await page.waitForFunction(()=>window.stats().ambientActive===true&&window.peak()>.0001)
+  console.log('WebGL field, audio unlock, tiers, ko seal, blocked sound, forcing exchange, ambient soundscape, idle silence and mute passed')
+
+  // Verify ambient settings persistence across reload, stereo column panning, and multi-seed tap pool.
+  await button('mix')
+  await option('环境关闭')
+  await page.getByRole('slider',{name:'环境音量'}).press('End')
+  await button('close')
+  const savedAudio=await page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-settings-v1')))
+  assert.equal(savedAudio.ambient,false)
+  assert.equal(savedAudio.ambientVolume,100)
+  await setup([],[])
+  assert.equal((await stats()).ambient,false)
+  assert.equal((await stats()).ambientVolume,100)
+  await button('mix')
+  assert.equal(await page.locator('#content').getByRole('button',{name:'环境关闭',exact:true}).getAttribute('aria-pressed'),'true')
+  await option('环境开启')
+  await page.getByRole('slider',{name:'环境音量'}).press('Home')
+  for(let i=0;i<45;i++) await page.getByRole('slider',{name:'环境音量'}).press('ArrowRight')
+  await button('close')
+  await page.waitForFunction(()=>window.stats().audio==='running'&&window.stats().ambientActive===true&&window.peak()>.0001)
+  assert.ok((await stats()).tapPoolSize>=4&&(await stats()).tapPoolSize<=6)
+  const calmCutoff=(await stats()).ambientCutoff
+  assert.ok(koCutoff>calmCutoff,'higher board tension should smoothly raise ambient filter cutoff')
+  // Column 0 (p=39) vs Column 12 (p=51) stereo panning + varied multi-seed taps for Black.
+  await put(39)
+  assert.equal((await event('land',1)).played,true)
+  const leftPan=(await stats()).lastPan
+  const tap1=(await stats()).lastTapIndex
+  assert.ok(leftPan<=-.6&&leftPan>=-.65,`left column pan should be near -0.65, got ${leftPan}`)
+  await put(51)
+  assert.equal((await event('land',2)).played,true)
+  const rightPan=(await stats()).lastPan
+  assert.ok(rightPan>=.6&&rightPan<=.65,`right column pan should be near +0.65, got ${rightPan}`)
+  await put(52)
+  assert.equal((await event('land',3)).played,true)
+  const tap2=(await stats()).lastTapIndex
+  assert.notEqual(tap2,tap1,'consecutive taps of the same stone color should vary across multi-seed pool')
+  console.log('Ambient persistence, tension modulation, stereo panning and multi-seed tap pool passed')
 
   await setup([13,14,15,16],[0,1,2,3])
   assert.equal((await stats()).tension,.8)

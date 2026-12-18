@@ -180,16 +180,17 @@ function updateGridLabels(s,options,playingBack) {
   }
 }
 const preferences='neo-zen-settings-v1'
-const settings={tier:2,volume:65,flat:false,mute:false,field:false,quality:'high',shortcuts:true,aiTier:'intermediate',humanColor:BLACK}
+const settings={tier:2,volume:65,ambient:true,ambientVolume:45,flat:false,mute:false,field:false,quality:'high',shortcuts:true,aiTier:'intermediate',humanColor:BLACK}
 const tiers=['关','低','中','高']
 const qualities=['high','standard','eco']
 const qualityNames={high:'高画质',standard:'标准',eco:'省电'}
 try {
   const stored=JSON.parse(localStorage.getItem(preferences))??{}
-  for(const key of ['flat','mute','field','shortcuts']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
+  for(const key of ['flat','mute','field','shortcuts','ambient']) if(typeof stored[key]==='boolean') settings[key]=stored[key]
   if(stored.fx===false) settings.mute=true
   if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
   if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
+  if(Number.isFinite(stored.ambientVolume)) settings.ambientVolume=Math.max(0,Math.min(100,stored.ambientVolume))
   if(qualities.includes(stored.quality)) settings.quality=stored.quality
   if(TIER_IDS.includes(stored.aiTier)) settings.aiTier=stored.aiTier
   if(stored.humanColor===BLACK||stored.humanColor===WHITE) settings.humanColor=stored.humanColor
@@ -365,6 +366,7 @@ function draw(impact=false) {
   }
   const heat=options?tension(base.chains,options.ko):0
   scene.ritual.setPosition(options?.ko??[],heat)
+  audio.setAtmosphere(heat,ending||playingBack?0:Math.min(1,s.move/120))
   updateField()
   if(impact) scene.ritual.trigger(moveEvents(history,base.chains))
   updateClock()
@@ -398,6 +400,9 @@ export function diagnostics() {
     tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
     paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
     pool:audio.pool.length,field:scene.aura.visible,hover:scene.hover,
+    ambient:settings.ambient,ambientVolume:settings.ambientVolume,
+    ambientActive:Boolean(audio.ambientActive),ambientCutoff:audio.ambientCutoff,
+    lastPan:audio.lastPan,lastTapIndex:audio.lastTapIndex,tapPoolSize:audio.taps?.[1]?.length??0,
     aiWorker:Boolean(aiWorker),aiRequestId:activeRequestId,aiThinking:aiThinkingTurn,
     aiTier,humanColor,resigned}
 }
@@ -454,6 +459,7 @@ function finishResign(resignedColor) {
   scene.hover=-1;scene.legal=[];scene.dirty=true
   scene.aura.update(scene.base,false)
   scene.ritual.setPosition([],0)
+  audio.setAtmosphere(0,0)
   announceStatus(color(resigned)+'棋认输，'+color(3-resigned)+'中盘胜')
   draw()
   tally()
@@ -584,6 +590,7 @@ async function finish() {
   scene.hover=-1;scene.legal=[];scene.dirty=true
   scene.aura.update(scene.base,false)
   scene.ritual.setPosition([],0)
+  audio.setAtmosphere(0,0)
   toast('终局 · 数子',0)
   await scene.ritual.count(owner,current().board.map((c,i)=>c&&!dead.has(i)))
   room.classList.add('covering')
@@ -779,6 +786,8 @@ function effects() {
   content.append(
     buildToggleGroup('音效开关',['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)}),
     buildRangeSlider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()}),
+    buildToggleGroup('环境音',['环境开启','环境关闭'],i=>(i===0)===settings.ambient,i=>{settings.ambient=i===0}),
+    buildRangeSlider('环境音量',0,100,1,settings.ambientVolume,'%',v=>{settings.ambientVolume=v;preferencesChanged()}),
     buildToggleGroup('画面质量',qualities.map(q=>qualityNames[q]),i=>settings.quality===qualities[i],i=>{applyQuality(qualities[i],true)})
   )
   const note=document.createElement('div')
