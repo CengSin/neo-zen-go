@@ -671,7 +671,7 @@ try {
   assert.equal(settingsAudit.titleText,'画面与音效')
   assert.deepEqual(settingsAudit.rawTextNodes,[],'#content must not contain raw text nodes')
   assert.equal(settingsAudit.levelsOutsideFieldset,0,'all .levels rows must be inside a <fieldset>')
-  assert.deepEqual(settingsAudit.fieldsets.map(f=>f.legend),['音效开关','画面质量','动效强度','快捷键'])
+  assert.deepEqual(settingsAudit.fieldsets.map(f=>f.legend),['音效开关','环境音','画面质量','动效强度','快捷键'])
   for(const fs of settingsAudit.fieldsets) {
     assert.equal(fs.hasLevels,true,`fieldset ${fs.legend} must contain .levels`)
     assert.ok(fs.buttons.length>=2,`fieldset ${fs.legend} must have toggle buttons`)
@@ -679,11 +679,13 @@ try {
       assert.ok(b.pressed==='true'||b.pressed==='false',`button ${b.text} must have aria-pressed`)
     }
   }
-  assert.equal(settingsAudit.sliders.length,2)
+  assert.equal(settingsAudit.sliders.length,3)
   assert.equal(settingsAudit.sliders[0].ariaLabel,'总音量')
   assert.equal(settingsAudit.sliders[0].valuetext,settingsAudit.sliders[0].value+'%')
-  assert.equal(settingsAudit.sliders[1].ariaLabel,'视角缩放')
-  assert.equal(settingsAudit.sliders[1].valuetext,settingsAudit.sliders[1].value+'×')
+  assert.equal(settingsAudit.sliders[1].ariaLabel,'环境音量')
+  assert.equal(settingsAudit.sliders[1].valuetext,settingsAudit.sliders[1].value+'%')
+  assert.equal(settingsAudit.sliders[2].ariaLabel,'视角缩放')
+  assert.equal(settingsAudit.sliders[2].valuetext,settingsAudit.sliders[2].value+'×')
 
   // Focus first slider with keyboard to trigger :focus-visible and update value via ArrowRight
   const volSlider=ariaPage.getByRole('slider',{name:'总音量'})
@@ -708,7 +710,7 @@ try {
     valuetext:el.getAttribute('aria-valuetext'),
   }))
   assert.equal(zoomAfter.valuetext,zoomAfter.value+'×')
-  assert.notEqual(zoomAfter.valuetext,settingsAudit.sliders[1].valuetext,'视角缩放 aria-valuetext must update on input')
+  assert.notEqual(zoomAfter.valuetext,settingsAudit.sliders[2].valuetext,'视角缩放 aria-valuetext must update on input')
 
   await ariaPage.screenshot({path:'/tmp/a11y-settings-aria-desktop.png'})
   await ariaPage.setViewportSize({width:390,height:844})
