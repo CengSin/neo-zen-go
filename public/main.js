@@ -1,7 +1,7 @@
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
 import {evaluate} from './advisor.js'
-import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,chooseMove,N,BLACK,WHITE,PASS,coord} from './go.js'
+import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,chooseMove,historyZobristHashes,N,BLACK,WHITE,PASS,coord} from './go.js'
 import {Scene} from './scene.js'
 import {frame,overheadScale} from './camera.js'
 const $=id=>document.getElementById(id)
@@ -44,15 +44,27 @@ function setToggleState(el,pressed) {
   el.classList.toggle('on',on)
   el.setAttribute('aria-pressed',String(on))
 }
-function setActiveTurn(turn) {
+let aiThinkingTurn=0
+function syncTurnBadges(turn) {
   for(const [id,c] of [['black',BLACK],['white',WHITE]]) {
-    const el=$(id),active=turn===c
+    const el=$(id),active=turn===c,busy=aiThinkingTurn===c
     el.classList.toggle('active',active)
+    el.classList.toggle('thinking',busy)
     if(active) el.setAttribute('aria-current','true')
     else el.removeAttribute('aria-current')
+    if(busy) el.setAttribute('aria-busy','true')
+    else el.removeAttribute('aria-busy')
     const state=el.querySelector('.turn-state')
-    if(state) state.textContent=active?'当前落子':''
+    if(state) state.textContent=busy?'当前落子，思考中':active?'当前落子':''
   }
+}
+function setActiveTurn(turn) {
+  syncTurnBadges(turn)
+}
+function setThinking(turn) {
+  if(aiThinkingTurn===turn) return
+  aiThinkingTurn=turn
+  syncTurnBadges(current().turn)
 }
 function buildToggleGroup(legendText,names,selected,select) {
   const group=document.createElement('fieldset')
@@ -301,6 +313,14 @@ function updateClock() {
     $(id+'Taken').textContent=s.taken[c]-scene.ritual.pending(c)
   }
 }
+let cachedOptions=null
+function getMoveOptions() {
+  const s=current()
+  if(cachedOptions && cachedOptions.state===s && cachedOptions.length===history.length) return cachedOptions.options
+  const options=moveOptions(history)
+  cachedOptions={state:s,length:history.length,options}
+  return options
+}
 function draw(impact=false) {
   const s=current(),playingBack=replay!==null
   $('controls').hidden=playingBack
@@ -323,7 +343,7 @@ function draw(impact=false) {
   const base=evaluate(s)
   const {total}=score(s.board,dead)
   const ending=(review||finished)&&!playingBack
-  const options=ending||playingBack?null:moveOptions(history)
+  const options=ending||playingBack?null:getMoveOptions()
   scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
     finished&&!playingBack?Math.sign(total[1]-total[2]):0,options?.legal,review&&!playingBack)
   updateGridLabels(s,options,playingBack)
@@ -365,16 +385,116 @@ export function diagnostics() {
   return {tier:scene.tier,quality:scene.quality,autoEconomy:Boolean(scene.autoEconomy),
     tension:scene.ritual.tension,flat:settings.flat,view:scene.view.t,
     paths:scene.ritual.free.length,audio:audio.ctx?.state??'locked',active:audio.active,
-    pool:audio.pool.length,field:scene.aura.visible,hover:scene.hover}
+    pool:audio.pool.length,field:scene.aura.visible,hover:scene.hover,
+    aiWorker:Boolean(aiWorker),aiRequestId:activeRequestId,aiThinking:aiThinkingTurn}
+}
+const AI_DELAY_CPU=790, AI_DELAY_DEMO=1540
+let aiWorker=null, workerFailed=false
+let activeRequestId=0, pendingRequest=null, commitTimer=null
+function isAiTurn() {
+  return !panel.open && !judgement.open && !review && !finished && replay===null &&
+    (auto || (mode==='cpu' && current().turn===WHITE))
+}
+function ensureAiWorker() {
+  if(aiWorker || workerFailed || typeof Worker!=='function') return aiWorker
+  try {
+    const w=new Worker(new URL('./ai-worker.js',import.meta.url),{type:'module'})
+    w.onmessage=handleAiWorkerMessage
+    w.onerror=handleAiWorkerError
+    aiWorker=w
+  } catch {
+    workerFailed=true
+  }
+  return aiWorker
+}
+function cancelAi() {
+  const prevId=activeRequestId
+  activeRequestId++
+  pendingRequest=null
+  clearTimeout(task)
+  task=null
+  clearTimeout(commitTimer)
+  commitTimer=null
+  if(aiWorker && prevId) {
+    try { aiWorker.postMessage({type:'cancel',requestId:prevId}) } catch {}
+  }
+  setThinking(0)
+}
+function commitAiMove(requestId,chosen,expectedMove,expectedTurn) {
+  commitTimer=null
+  if(requestId!==activeRequestId) return
+  if(!isAiTurn()) { setThinking(0); return }
+  const s=current()
+  if(s.move!==expectedMove || s.turn!==expectedTurn) { setThinking(0); return }
+  if(document.hidden) { schedule(); return }
+  pendingRequest=null
+  setThinking(0)
+  makeMove(chosen,true)
+}
+function handleAiWorkerMessage(event) {
+  const data=event.data
+  if(!data || typeof data!=='object') return
+  if(data.requestId!==activeRequestId || !pendingRequest || pendingRequest.requestId!==data.requestId) return
+  if(!isAiTurn()) { cancelAi(); return }
+  const req=pendingRequest
+  const s=current()
+  if(s.move!==req.move || s.turn!==req.turn) { cancelAi(); return }
+  if(data.type==='error') {
+    workerFailed=true
+    try { aiWorker?.terminate() } catch {}
+    aiWorker=null
+    const chosen=chooseMove(history)
+    const remaining=Math.max(0,req.minDelay-(performance.now()-req.startedAt))
+    if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,chosen,req.move,req.turn),remaining)
+    else commitAiMove(req.requestId,chosen,req.move,req.turn)
+    return
+  }
+  if(data.type!=='move') return
+  const remaining=Math.max(0,req.minDelay-(performance.now()-req.startedAt))
+  if(remaining>0) commitTimer=setTimeout(()=>commitAiMove(req.requestId,data.move,req.move,req.turn),remaining)
+  else commitAiMove(req.requestId,data.move,req.move,req.turn)
+}
+function handleAiWorkerError() {
+  workerFailed=true
+  try { aiWorker?.terminate() } catch {}
+  aiWorker=null
+  if(pendingRequest && pendingRequest.requestId===activeRequestId && isAiTurn()) {
+    const req=pendingRequest
+    const remaining=Math.max(0,req.minDelay-(performance.now()-req.startedAt))
+    task=setTimeout(()=>{
+      if(req.requestId!==activeRequestId || !isAiTurn()) return
+      if(document.hidden) { schedule(); return }
+      pendingRequest=null
+      setThinking(0)
+      makeMove(chooseMove(history),true)
+    },remaining)
+  }
 }
 function schedule() {
-  clearTimeout(task)
-  if(panel.open||judgement.open||review||finished) return
-  if(auto||mode==='cpu'&&current().turn===WHITE) {
+  cancelAi()
+  if(!isAiTurn()) return
+  const s=current()
+  const requestId=++activeRequestId
+  const minDelay=auto?AI_DELAY_DEMO:AI_DELAY_CPU
+  const startedAt=performance.now()
+  pendingRequest={requestId,startedAt,minDelay,move:s.move,turn:s.turn}
+  setThinking(s.turn)
+  const worker=ensureAiWorker()
+  if(worker) {
+    const board=Uint8Array.from(s.board)
+    const historyHashes=historyZobristHashes(history)
+    worker.postMessage(
+      {type:'search',requestId,board,turn:s.turn,move:s.move,passes:s.passes,historyHashes,tier:{level:'default'}},
+      [board.buffer,historyHashes.buffer]
+    )
+  } else {
     task=setTimeout(()=>{
-      if(document.hidden) {schedule();return}
+      if(requestId!==activeRequestId || !isAiTurn()) return
+      if(document.hidden) { schedule(); return }
+      pendingRequest=null
+      setThinking(0)
       makeMove(chooseMove(history),true)
-    },auto?1540:790)
+    },minDelay)
   }
 }
 function makeMove(p,computer=false) {
@@ -414,7 +534,7 @@ function makeMove(p,computer=false) {
 }
 async function finish() {
   finished=true
-  clearTimeout(task)
+  cancelAi()
   clearTimeout(toastTimer)
   save()
   const {owner,total}=score(current().board,dead)
@@ -438,6 +558,7 @@ function undo() {
     announceAlert('已到起始局面')
     return toast('已到起始局面')
   }
+  cancelAi()
   cancelEffects()
   do {history.pop()} while(mode==='cpu'&&current().turn===WHITE&&history.length>1)
   analysis=finished=review=false;dead.clear()
@@ -445,12 +566,14 @@ function undo() {
   announceStatus('已悔棋，第 '+current().move+' 手，轮到'+color(current().turn)+'棋')
 }
 function reset(diagram,kind) {
+  cancelAi()
   cancelEffects()
   auto=false;backup=null;mode=kind
   analysis=finished=review=false;dead.clear();history=[start(diagram)]
   draw();toast(modeName())
 }
 function toggleDemo() {
+  cancelAi()
   cancelEffects()
   if(!auto) {
     backup={history,mode,review,finished,dead,analysis}
@@ -462,7 +585,7 @@ function toggleDemo() {
   draw()
 }
 function openPanel(title,desc,items=[]) {
-  clearTimeout(task)
+  cancelAi()
   panel.querySelector('h2').textContent=title
   const content=$('content')
   content.replaceChildren()
@@ -521,6 +644,7 @@ function uncover() {
 }
 judgement.addEventListener('cancel',uncover)
 function showReplay(index) {
+  cancelAi()
   replay=index===null?null:Math.max(0,Math.min(history.length-1,index))
   if(immersed) toggleView()
   draw()

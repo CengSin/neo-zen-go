@@ -31,6 +31,11 @@ small {display:block;font-size:.75rem;margin-top:2px;color:#d9d9d1;white-space:n
 .bead {display:block;width:18px;height:18px;margin-top:3px;flex-shrink:0;border-radius:50%;background:radial-gradient(ellipse 65% 38% at 33% 25%,#777,#323637 46%,transparent),linear-gradient(155deg,#191e21,#070909 72%,#444);box-shadow:inset 1px 1px 1px #fff4,0 2px 4px #0008}
 .bead.pearl {background:radial-gradient(ellipse at 30% 20%,#f6f7f8,#babfc0 70%,#858683);box-shadow:inset 1px 1px 2px #fff9,0 0 8px #fff6,0 2px 4px #0007}
 .active .bead {outline:1.5px solid #efd298;outline-offset:2px}
+.player.thinking .bead {animation:thinking-pulse 1.8s ease-in-out infinite}
+@keyframes thinking-pulse {
+ 0%,100% {outline-color:#efd298;box-shadow:inset 1px 1px 2px #fff9,0 0 8px #efd29855,0 2px 4px #0007}
+ 50% {outline-color:#ffe7b5;box-shadow:inset 1px 1px 2px #fff9,0 0 13px #ffe2a3aa,0 2px 4px #0007}
+}
 #bowls {position:absolute;left:clamp(10px,2vw,28px);top:50%;transform:translateY(-50%);width:72px;height:152px;border-radius:50px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;overflow:hidden}
 #bowls button {width:60px;height:56px;position:relative}
 #bowls button:after {content:"";width:51px;height:39px;border-radius:50%;background:url(dojo.jpg) -44px -303px;box-shadow:0 4px 9px #0007}
