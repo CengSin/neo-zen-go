@@ -264,7 +264,7 @@ nav svg,#pass svg {width:19px;height:19px}
 #stage > :not(#pieces):not(#stage3d) {position:absolute;pointer-events:none;will-change:transform}
 #stage3d {position:absolute;inset:0;width:1280px;height:720px;pointer-events:none;display:none}
 #stage.webgl3d #stage3d {display:block}
-#stage.webgl3d #foot,#stage.webgl3d #slate,#stage.webgl3d #ember,#stage.webgl3d #fascia,#stage.webgl3d #trim,#stage.webgl3d #edge,#stage.webgl3d #base,#stage.webgl3d #pieces {visibility:hidden;will-change:auto}
+#stage.webgl3d #foot,#stage.webgl3d #slate,#stage.webgl3d #ember,#stage.webgl3d #fascia,#stage.webgl3d #trim,#stage.webgl3d #edge,#stage.webgl3d #base,#stage.webgl3d #aura,#stage.webgl3d #pieces {visibility:hidden;will-change:auto}
 .face {transform-origin:center top}
 #foot {background:linear-gradient(#1a1c1f,#0b0e11 10%,#0a0d10c9 54%,transparent)}
 #ember {box-shadow:0 2px 20px 9px #ffb452,inset 0 0 30px #ffaf4b;opacity:0}

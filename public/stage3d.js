@@ -548,6 +548,7 @@ export class Stage3D {
     }
     this._handleRestored=()=>{
       this.contextLost=false
+      if(this.influenceTex) this.influenceTex.needsUpdate=true
       this._buildEnvAsync()
       this.render()
       this.onContextRestored?.()
@@ -665,6 +666,94 @@ export class Stage3D {
     this.boardTop.position.set(0,0,0)
     this.boardTop.receiveShadow=true
     this.scene.add(this.boardTop)
+
+    // 5. In-scene influence decal at Z = 0.03 (above boardTop, beneath shadowPool and 3D stones).
+    this._buildInfluenceDecal()
+  }
+
+  _buildInfluenceDecal() {
+    this.influenceCanvas=makeCanvas(N,N)
+    this.influenceCtx=this.influenceCanvas.getContext('2d')
+    this.influenceImage=this.influenceCtx.createImageData(N,N)
+    for(let i=0;i<MAX_STONES;i++) {
+      const o=i*4
+      this.influenceImage.data[o]=128
+      this.influenceImage.data[o+1]=128
+      this.influenceImage.data[o+2]=128
+      this.influenceImage.data[o+3]=255
+    }
+    this.influenceCtx.putImageData(this.influenceImage,0,0)
+    this.influenceTex=new CanvasTexture(this.influenceCanvas)
+    this.influenceTex.minFilter=LinearFilter
+    this.influenceTex.magFilter=LinearFilter
+    this.influenceTex.wrapS=ClampToEdgeWrapping
+    this.influenceTex.wrapT=ClampToEdgeWrapping
+    this.influenceTex.generateMipmaps=false
+    this.influenceTex.flipY=false
+    this._influenceBase=null
+
+    this.influenceUniforms={
+      uInfluence:{value:this.influenceTex},
+      uOpacity:{value:0},
+    }
+    this.influenceMat=new MeshBasicMaterial({
+      transparent:true,
+      depthWrite:false,
+      polygonOffset:true,
+      polygonOffsetFactor:-1,
+      polygonOffsetUnits:-1,
+      toneMapped:false,
+    })
+    this.influenceMat.customProgramCacheKey=()=>'stage3d-influence-decal-v1'
+    this.influenceMat.onBeforeCompile=shader=>{
+      shader.uniforms.uInfluence=this.influenceUniforms.uInfluence
+      shader.uniforms.uOpacity=this.influenceUniforms.uOpacity
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>',`#include <common>
+varying vec2 vBoardPos;`)
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+vBoardPos=vec2(6.0+position.x/${step.toFixed(1)},6.0-position.y/${step.toFixed(1)});`)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>',`#include <common>
+uniform sampler2D uInfluence;
+uniform float uOpacity;
+varying vec2 vBoardPos;
+float influenceHash(vec2 v){
+  vec3 z=fract(v.xyx*vec3(.1031,.103,.0973));
+  z+=dot(z,z.yzx+33.33);
+  return fract((z.x+z.y)*z.z);
+}
+float influenceNoise(vec2 v){
+  vec2 i=floor(v),u=fract(v);
+  u=u*u*(3.0-2.0*u);
+  return mix(mix(influenceHash(i),influenceHash(i+vec2(1.0,0.0)),u.x),
+             mix(influenceHash(i+vec2(0.0,1.0)),influenceHash(i+vec2(1.0,1.0)),u.x),u.y);
+}`)
+        .replace('#include <opaque_fragment>',`vec4 influenceColor=vec4(0.0);
+vec2 influenceUv=vBoardPos;
+if(uOpacity>0.0){
+  float rim=max(abs(influenceUv.x-6.0),abs(influenceUv.y-6.0));
+  if(rim<6.46){
+    float n=influenceNoise(influenceUv*1.7)+.43*influenceNoise(influenceUv*4.1)+.18*influenceNoise(influenceUv*10.0);
+    float v=texture2D(uInfluence,(influenceUv+.5)/13.0).r*2.0-1.0;
+    float f=abs(v)+.21*(n-.82);
+    float vein=1.0-smoothstep(0.0,.057,abs(f-.63));
+    vec3 ink=mix(vec3(.025,.054,.064),vec3(.81,.93,.94),step(v,0.0));
+    vec3 tint=mix(ink,vec3(1.0,.805,.48),vein*.72);
+    float a=smoothstep(.06,1.0,f)*(.36+.12*n)+.22*vein;
+    influenceColor=vec4(tint,uOpacity*(1.0-smoothstep(6.14,6.46,rim))*a);
+  }
+}
+gl_FragColor=influenceColor;`)
+        .replace('#include <tonemapping_fragment>','')
+        .replace('#include <colorspace_fragment>','')
+    }
+
+    this.influenceMesh=new Mesh(new PlaneGeometry(wood*2,wood*2),this.influenceMat)
+    this.influenceMesh.position.set(0,0,0.03)
+    this.influenceMesh.renderOrder=1
+    this.influenceMesh.visible=false
+    this.scene.add(this.influenceMesh)
   }
 
   _buildStones() {
@@ -725,6 +814,8 @@ export class Stage3D {
     this.whitePool=makePool(this.whiteMat,true)
     this.deadBlackPool=makePool(this.deadBlackMat,false)
     this.deadWhitePool=makePool(this.deadWhiteMat,false)
+    this.deadBlackPool.renderOrder=3
+    this.deadWhitePool.renderOrder=3
 
     // Key-light-aligned directional penumbra + cluster occlusion pool (single draw call).
     this.shadowMat=new MeshBasicMaterial({
@@ -736,6 +827,7 @@ export class Stage3D {
     this.shadowPool=new InstancedMesh(new PlaneGeometry(82,56),this.shadowMat,MAX_STONES*2)
     this.shadowPool.count=0
     this.shadowPool.frustumCulled=false
+    this.shadowPool.renderOrder=2
     this.shadowPool.instanceMatrix.setUsage(DynamicDrawUsage)
     this.scene.add(this.shadowPool)
   }
@@ -926,13 +1018,44 @@ export class Stage3D {
 
   setEmber(opacity) {
     if(!this.emberEnabled) opacity=0
-    if(Math.abs(opacity-this.emberLevel)<0.005) return
+    if(Math.abs(opacity-this.emberLevel)<0.005) return false
     this.emberLevel=opacity
     const active=opacity>0.005
     this.emberMat.opacity=opacity*0.95
     this.emberMesh.visible=active
     this.emberLight.visible=active
     this.emberLight.intensity=opacity*180
+    return true
+  }
+
+  setInfluence(base,texels,visible,opacity) {
+    let changed=false
+    const show=Boolean(visible)&&opacity>0
+    if(this.influenceMesh.visible!==show) {
+      this.influenceMesh.visible=show
+      changed=true
+    }
+    const nextOpacity=show?opacity:0
+    if(Math.abs(this.influenceUniforms.uOpacity.value-nextOpacity)>0.0005) {
+      this.influenceUniforms.uOpacity.value=nextOpacity
+      changed=true
+    }
+    if(base&&texels&&this._influenceBase!==base) {
+      this._influenceBase=base
+      const data=this.influenceImage.data
+      for(let i=0;i<MAX_STONES;i++) {
+        const v=texels[i]
+        const o=i*4
+        data[o]=v
+        data[o+1]=v
+        data[o+2]=v
+        data[o+3]=255
+      }
+      this.influenceCtx.putImageData(this.influenceImage,0,0)
+      this.influenceTex.needsUpdate=true
+      changed=true
+    }
+    return changed
   }
 
   // Exact analytical camera projection synced to camera(t) in public/camera.js.
@@ -1092,6 +1215,9 @@ export class Stage3D {
     this.canvas.removeEventListener('webglcontextlost',this._handleLost)
     this.canvas.removeEventListener('webglcontextrestored',this._handleRestored)
     if(this.envRT) this.envRT.dispose()
+    if(this.influenceTex) this.influenceTex.dispose()
+    if(this.influenceMat) this.influenceMat.dispose()
+    if(this.influenceMesh?.geometry) this.influenceMesh.geometry.dispose()
     this.renderer.dispose()
   }
 }
