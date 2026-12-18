@@ -49,10 +49,10 @@ function surround(c) {
 
 function board(c,ebony) {
   const edge=wood*2
-  c.fillStyle='#252526';c.fillRect(-wood,-wood,edge,edge)
+  c.fillStyle='#6c4a30';c.fillRect(-wood,-wood,edge,edge)
   if(ebony?.naturalWidth>0) c.drawImage(ebony,-wood,-wood,edge,edge)
   const finish=c.createLinearGradient(0,-wood,0,wood)
-  for(const [k,v] of [[0,'#0a070696'],[.055,'#febc6a06'],[.47,'#33415209'],[.86,'#110b0829'],[1,'#030507ac']]) finish.addColorStop(k,v)
+  for(const [k,v] of [[0,'#ffe8c412'],[.28,'#ffdba60a'],[.72,'#4a2e1810'],[1,'#1f130a1a']]) finish.addColorStop(k,v)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
   const glint=c.createRadialGradient(-36,-208,0,-36,-208,256)
   glint.addColorStop(0,'#fff4df1c');glint.addColorStop(1,'#fff4df00')
@@ -62,9 +62,9 @@ function board(c,ebony) {
     c.strokeStyle=color;c.lineWidth=width
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
-  const gold=gradient(c,wood,['#a58358','#ddbd86','#bb9766','#edcf99','#bd9b6b','#dfc18b','#a58556'])
+  const gold=gradient(c,wood,['#e2c382','#fae4ae','#edd193','#fff0c4','#ebd090','#fbe6b2','#e0c180'])
   const end=6*step,fine=innerWidth<970 && devicePixelRatio<1.6
-  for(const [d,color,width] of [[.65,'#080603c4',fine?2.9:2.35],[0,gold,fine?1.85:1.38],[-.25,'#fff6d54e',.48]]) {
+  for(const [d,color,width] of [[.75,'#1a0f07b8',fine?3.0:2.8],[0,gold,fine?2.25:2.05],[-.25,'#fffbe6a8',.8]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -74,8 +74,8 @@ function board(c,ebony) {
   }
   for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
     c.beginPath();c.arc(x*step,y*step,4.65,0,Math.PI*2)
-    c.fillStyle='#b79967';c.fill()
-    c.lineWidth=.85;c.strokeStyle='#ebcd91';c.stroke()
+    c.fillStyle='#efd494';c.fill()
+    c.lineWidth=.95;c.strokeStyle='#fff6d2';c.stroke()
   }
 }
 

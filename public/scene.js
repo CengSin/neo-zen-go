@@ -50,33 +50,42 @@ function cap(color,i) {
   const [u,v,w,b]=materials[color][i]
   const c=surface(42,42,3)
   c.translate(21,21)
-  oval(c,0,0,20,20,color===1?'#111317':'#bbb8b0')
+  oval(c,0,0,20,20,color===1?'#08080a':'#bbb8b0')
   c.clip()
   const hasAtlas=atlas.complete&&atlas.naturalWidth>0
-  if(hasAtlas) c.drawImage(atlas,u-w,v-b,w*2,b*2,-20,-20,40,40)
-  else {
-    const base=c.createRadialGradient(-5,-7,2,0,0,20)
-    if(color===1) {base.addColorStop(0,'#464e56');base.addColorStop(.5,'#191d22');base.addColorStop(1,'#090b0e')}
-    else {base.addColorStop(0,'#faf8f0');base.addColorStop(.65,'#dcd7c8');base.addColorStop(1,'#a8a496')}
+  if(hasAtlas&&color===2) {
+    c.drawImage(atlas,u-w,v-b,w*2,b*2,-20,-20,40,40)
+    const jadeLift=c.createRadialGradient(-4,-5,2,0,0,20)
+    jadeLift.addColorStop(0,'rgba(255,253,246,0.44)')
+    jadeLift.addColorStop(.65,'rgba(248,244,234,0.28)')
+    jadeLift.addColorStop(1,'rgba(232,226,214,0.12)')
+    c.fillStyle=jadeLift;c.fillRect(-20,-20,40,40)
+  } else {
+    const base=c.createRadialGradient(-5,-7,1,0,0,20)
+    if(color===1) {base.addColorStop(0,'#141312');base.addColorStop(.30,'#050507');base.addColorStop(1,'#010102')}
+    else {base.addColorStop(0,'#fffdf8');base.addColorStop(.65,'#ece8dc');base.addColorStop(1,'#c6c0b2')}
     c.fillStyle=base;c.fillRect(-20,-20,40,40)
   }
   const rim=c.createLinearGradient(0,-20,0,20)
-  rim.addColorStop(0,'#ffffff55');rim.addColorStop(.24,'#eeffff05');rim.addColorStop(.85,'#18090000');rim.addColorStop(1,'#25170644')
+  rim.addColorStop(0,color===1?'#fff4e40a':'#ffffff66')
+  rim.addColorStop(.24,color===1?'#ffe8cc02':'#eeffff0a')
+  rim.addColorStop(.85,'#18090000')
+  rim.addColorStop(1,color===1?'#2a1a0c28':'#25170638')
   c.fillStyle=rim;c.fillRect(-20,-20,40,40)
   c.scale(20,20)
   const sheen=c.createRadialGradient(-.16,-.26,.08,0,0,1)
-  sheen.addColorStop(0,color===1?'#c6d9eb33':'#fffdf569')
-  sheen.addColorStop(.74,color===1?'#0a101731':'#ede4d81c')
-  sheen.addColorStop(.94,color===1?'#05090f77':'#675e4b30')
-  sheen.addColorStop(1,color===1?'#aab9bf99':'#fff4cf84')
+  sheen.addColorStop(0,color===1?'#d8cfc208':'#fffdf57a')
+  sheen.addColorStop(.74,color===1?'#02020466':'#ede4d81c')
+  sheen.addColorStop(.94,color===1?'#01010299':'#675e4b28')
+  sheen.addColorStop(1,color===1?'#5a524838':'#fff4cf84')
   c.fillStyle=sheen;c.fillRect(-1,-1,2,2)
-  if(hasAtlas) caps[color][i]=c.canvas
+  if(hasAtlas||color===1) caps[color][i]=c.canvas
   return c.canvas
 }
 function lip(color) {
   if(lips[color]) return lips[color]
   const c=surface(42,42,2),g=c.createLinearGradient(1,0,41,0)
-  const colors=color===1?['#383637','#070809','#1b2025','#050507','#5b5043']:['#9f9383','#d4cbbb','#a79a83','#dcd4c1','#a49480']
+  const colors=color===1?['#1f1c19','#050506','#121110','#040405','#2c251d']:['#9f9383','#d4cbbb','#a79a83','#dcd4c1','#a49480']
   colors.forEach((v,i)=>g.addColorStop(i/4,v))
   oval(c,21,21,20,20,g,'#08090983',.65)
   return lips[color]=c.canvas
@@ -91,28 +100,43 @@ function stone(c,view,p,color,lift=0,specular=true) {
   c.drawImage(lip(color),x-r,y-h+rim,2*r,2*h)
   c.drawImage(cap(color,i),x-r,y-h,2*r,2*h)
   if(specular) {
-    c.globalAlpha*=color===1?.19:.32
-    const w=r*.57,b=h*(.36+.18*view.t)
-    c.drawImage(reflection,x-w-r*(.23*view.t+a.worldX/1200),y-b-h*(.38-.12*view.t),2*w,2*b)
+    c.globalAlpha*=color===1?.14:.32
+    const w=r*(color===1?.24:.57),b=h*(color===1?.17+.08*view.t:.36+.18*view.t)
+    c.drawImage(reflection,x-w-r*(.30*view.t+.12+a.worldX/1200),y-b-h*(.44-.08*view.t),2*w,2*b)
   }
 }
 function highlight() {
   const c=surface(32,32,2)
-  glow(c,16,16,16,16,'#f4f7ff',1)
+  glow(c,16,16,16,16,'#fff6ea',1)
   return c.canvas
 }
 const reflection=highlight()
+// Directional penumbra shadow aligned with 3D keyLight (-220,-340,680) -> (+X, +Y) world = (+screenX, -screenY) in 2D.
+const SHADOW_ANGLE_2D=Math.atan2(-340,220)
 function contact() {
-  const c=surface(68,72,2)
-  glow(c,35,42,32,30,'#000000',.89)
-  glow(c,34,38,26,26,'#000000',.98)
-  oval(c,34,37,18.7,18.7,'#00000073')
+  const c=surface(104,104,2)
+  c.save()
+  c.translate(52,52)
+  c.rotate?.(SHADOW_ANGLE_2D)
+  // Soft elongated penumbra tail projecting toward upper-right.
+  glow(c,18,0,34,21,'#0c0703',.46)
+  // Mid directional shadow core.
+  glow(c,9,0,25,18,'#0a0602',.68)
+  // Tight contact umbra directly beneath stone base.
+  glow(c,2,0,19,17,'#060402',.86)
+  c.restore()
   return c.canvas
 }
 const shade=contact()
-function shadow(c,a) {
+function shadow(c,a,cluster=0) {
   const {x,y,scale:s,slope}=a,h=s*slope
-  c.drawImage(shade,x-34*s,y-34*h,68*s,72*h)
+  c.drawImage(shade,x-52*s,y-52*h,104*s,104*h)
+  if(cluster>0) {
+    const prev=c.globalAlpha
+    c.globalAlpha*=Math.min(.26,.11+cluster*.05)
+    c.drawImage(shade,x-44*s,y-44*h,88*s,88*h)
+    c.globalAlpha=prev
+  }
 }
 function inspect(c,state,p,positions) {
   const {stones,air}=group(state.board,p)
@@ -503,7 +527,15 @@ export class Scene {
     }
     const c=this.stones
     c.clearRect(0,0,1280,720)
-    for(const p of points) if(board[p]) shadow(c,this.positions[p])
+    for(const p of points) if(board[p]&&!this.dead.has(p)) {
+      const col=p%N, row=Math.floor(p/N)
+      let cluster=0
+      if(col>0&&board[p-1]&&!this.dead.has(p-1)) cluster++
+      if(col<N-1&&board[p+1]&&!this.dead.has(p+1)) cluster++
+      if(row>0&&board[p-N]&&!this.dead.has(p-N)) cluster++
+      if(row<N-1&&board[p+N]&&!this.dead.has(p+N)) cluster++
+      shadow(c,this.positions[p],cluster)
+    }
     for(const p of points) if(board[p] && (this.impact===null||p!==last||this.landed)) {
       c.globalAlpha=this.dead.has(p)?.28:1
       this.drawStone(c,p,board[p]);c.globalAlpha=1
