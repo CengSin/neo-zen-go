@@ -612,8 +612,9 @@ export function trappedStones(history) {
   return dead
 }
 
-export function verdict(total) {
+export function verdict(total,perspective=BLACK) {
   const margin=total[BLACK]-total[WHITE]
-  return {glyph:margin>0?'赢':margin<0?'输':'和',
+  const signed=perspective===WHITE?-margin:margin
+  return {glyph:signed>0?'赢':signed<0?'输':'和',
     result:margin===0?'和棋':(margin>0?'黑':'白')+'胜 '+Math.abs(margin)+' 目'}
 }
