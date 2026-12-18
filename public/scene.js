@@ -300,8 +300,7 @@ export class Scene {
     const t=(1-Math.cos(Math.PI*this.phase))/2
     const moving=this.phase!==this.target
     this.view=t===1?overhead:t===0?side:camera(t)
-    if(!this.use3D||!moving) this.table.position(this.view)
-    else if(this.aura?.visible) this.aura.canvas.style.transform=this.view.matrix(0)
+    if(!this.use3D) this.table.position(this.view)
     this.layout(t)
     this.ritual.setView(this.positions)
     if(this.use3D) {
@@ -317,12 +316,24 @@ export class Scene {
     this.stones=this.pieces.getContext('2d')
     this._apply2DCanvasScales()
   }
+  _syncStageInfluence() {
+    if(!this.use3D||!this.stage3d||!this.aura) return false
+    const visible=Boolean(this.aura.visible)
+    const opacity=visible?0.42+this.intensity*0.51:0
+    return Boolean(this.stage3d.setInfluence?.(this.aura.base,this.aura.texels,visible,opacity))
+  }
   _enterFallback() {
     this.use3D=false
     this.stageEl?.classList.remove('webgl3d')
     if(this.stageEl) this.stageEl.dataset.renderer='canvas'
     this.table?.paintSurfaces(slateImg,ebony)
+    this.table?.position(this.view)
     this._init2DStones()
+    if(this.aura?.visible) {
+      if(this.base&&this.aura.base!==this.base) this.aura.update?.(this.base,true)
+      else this.aura.upload?.()
+      this.aura.dirty=true
+    }
     if(this.state) this.paint()
     this.dirty=true
   }
@@ -333,6 +344,7 @@ export class Scene {
     if(this.stageEl) this.stageEl.dataset.renderer='webgl2'
     this.stage3d.setQuality(this.quality)
     this.stage3d.syncCamera(this.view)
+    this._syncStageInfluence()
     if(this.state) this.paint()
     else this.stage3d.render()
     this.dirty=true
@@ -406,8 +418,12 @@ export class Scene {
         const tension=Math.max(this.ritual.tension,surge)
         const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge,this.view.t,this.view)
         if(refreshed||this.aura.dirty) {
-          this.aura.render(now,this.intensity,tension,this.motion)
-          if(this.use3D) this.stage3d.setEmber(this.aura.emberOpacity??0)
+          this.aura.render(now,this.intensity,tension,this.motion,this.use3D)
+          if(this.use3D) {
+            const emberChanged=this.stage3d.setEmber(this.aura.emberOpacity??0)
+            const fieldChanged=this._syncStageInfluence()
+            if((emberChanged||fieldChanged)&&!moving) this.stage3d.render()
+          }
         }
         if(this.mist&&(refreshed||moving)) this.paintLights(this.motion?now/1000:0)
         if(this.dirty||this.impact!==null) this.frame(now)
@@ -526,6 +542,7 @@ export class Scene {
     const {board,last}=this.state
     if(this.use3D) {
       const drop=landing??(this.impact!==null&&!this.landed?{p:last,lift:37}:null)
+      this._syncStageInfluence()
       this.stage3d.syncBoard(board,this.dead,drop,this._territoryOwner())
       this.stage3d.render()
       return

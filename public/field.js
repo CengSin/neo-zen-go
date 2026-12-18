@@ -126,7 +126,7 @@ export class Influence {
     }
     this.dirty=true
   }
-  render(now,level,tension,motion) {
+  render(now,level,tension,motion,skipDraw=false) {
     // Only the narrow light under the plinth pulses. Cache the expensive
     // surface shader until the influence or state of play changes.
     if(motion) this.phase+=Math.min(200,now-this.last)*(.00125+tension*.0054)
@@ -137,6 +137,7 @@ export class Influence {
     this.heat=tension
     document.getElementById('room').style.setProperty('--strain',tension*level)
     this.dirty=false
+    if(skipDraw) return
     const gl=this.gl,opacity=this.visible?.42+level*.51:0
     if(gl) {
       gl.uniform1f(this.opacity,opacity)
