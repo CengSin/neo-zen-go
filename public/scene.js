@@ -404,7 +404,7 @@ export class Scene {
       if(this.state && (this.dirty || this.aura.dirty || this.impact!==null || this.motion && this.cover<1 && this.state.passes<2 && this.intensity) && (!this.prev || now-this.prev>22 || this.dirty || this.aura.dirty || this.impact!==null)) {
         const surge=this.motion?Math.max(0,1-(now-this.ritual.shock)/2000):0
         const tension=Math.max(this.ritual.tension,surge)
-        const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge,this.view.t)
+        const refreshed=this.mist?.render(now,this.intensity,this.motion,this.clearMist&&!this.cover,this.cover,tension,surge,this.view.t,this.view)
         if(refreshed||this.aura.dirty) {
           this.aura.render(now,this.intensity,tension,this.motion)
           if(this.use3D) this.stage3d.setEmber(this.aura.emberOpacity??0)
