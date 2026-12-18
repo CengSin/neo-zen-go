@@ -40,6 +40,13 @@ import {step,wood,frame,slab} from './camera.js'
 
 const WIDTH=1280, HEIGHT=720
 const MAX_STONES=N*N
+const KEY_POS=[-220,-340,680]
+const SHADOW_LEN=Math.hypot(KEY_POS[0],KEY_POS[1])
+const SHADOW_UX=-KEY_POS[0]/SHADOW_LEN
+const SHADOW_UY=-KEY_POS[1]/SHADOW_LEN
+const SHADOW_ANGLE=Math.atan2(SHADOW_UY,SHADOW_UX)
+const SHADOW_PROJ_X=-KEY_POS[0]/KEY_POS[2]
+const SHADOW_PROJ_Y=-KEY_POS[1]/KEY_POS[2]
 
 function makeCanvas(w,h) {
   const canvas=document.createElement('canvas')
@@ -69,9 +76,9 @@ function drawInlayAndGrid(c,size) {
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
   const edge=wood*2
-  // Subtle lighting vignette matching the dojo atmosphere.
+  // Gentle warm studio sheen preserving board luminance and wood grain.
   const finish=c.createLinearGradient(0,-wood,0,wood)
-  for(const [stop,col] of [[0,'#0a070678'],[.06,'#febc6a08'],[.48,'#3341520a'],[.86,'#110b0824'],[1,'#03050790']])
+  for(const [stop,col] of [[0,'#ffe8c412'],[.28,'#ffdba60a'],[.72,'#4a2e1810'],[1,'#1f130a1a']])
     finish.addColorStop(stop,col)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
 
@@ -84,12 +91,12 @@ function drawInlayAndGrid(c,size) {
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
 
-  // Crisp 13x13 inlaid gold grid lines.
+  // Crisp 13x13 inlaid gold grid lines with high legibility against warm walnut.
   const gold=c.createLinearGradient(-wood,0,wood,0)
-  for(const [i,col] of ['#a58358','#ddbd86','#bb9766','#edcf99','#bd9b6b','#dfc18b','#a58556'].entries())
+  for(const [i,col] of ['#e2c382','#fae4ae','#edd193','#fff0c4','#ebd090','#fbe6b2','#e0c180'].entries())
     gold.addColorStop(i/6,col)
   const end=6*step
-  for(const [d,color,width] of [[.65,'#080603c4',2.45],[0,gold,1.55],[-.25,'#fff6d556',.52]]) {
+  for(const [d,color,width] of [[.75,'#1a0f07b8',2.8],[0,gold,2.15],[-.25,'#fffbe6a8',.8]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -101,8 +108,8 @@ function drawInlayAndGrid(c,size) {
   // Five star points (hoshi).
   for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
     c.beginPath();c.arc(x*step,y*step,4.7,0,Math.PI*2)
-    c.fillStyle='#c4a46f';c.fill()
-    c.lineWidth=.9;c.strokeStyle='#f0d49a';c.stroke()
+    c.fillStyle='#efd494';c.fill()
+    c.lineWidth=.95;c.strokeStyle='#fff6d2';c.stroke()
   }
   c.restore()
 }
@@ -112,21 +119,21 @@ function createProceduralBoardTextures(size=1024) {
   const albedo=makeCanvas(size,size), ac=albedo.getContext('2d')
   const rough=makeCanvas(size,size), rc=rough.getContext('2d')
 
-  // Procedural longitudinal ebony grain.
-  ac.fillStyle='#242221'
+  // Procedural longitudinal warm roasted walnut grain.
+  ac.fillStyle='#6c4a30'
   ac.fillRect(0,0,size,size)
-  rc.fillStyle='#8c8c8c'
+  rc.fillStyle='#909090'
   rc.fillRect(0,0,size,size)
 
   const bands=96
   for(let i=0;i<bands;i++) {
     const x=i*size/bands,w=size/bands+1
     const n=fbm(i*.22,1.7,3)
-    const lum=Math.round(28+n*22)
-    ac.fillStyle=`rgb(${lum+5},${lum+2},${lum})`
+    const r=Math.round(96+n*30), g=Math.round(66+n*22), b=Math.round(43+n*15)
+    ac.fillStyle=`rgb(${r},${g},${b})`
     ac.fillRect(x,0,w,size)
-    const r=Math.round(126+n*42)
-    rc.fillStyle=`rgb(${r},${r},${r})`
+    const rv=Math.round(126+n*42)
+    rc.fillStyle=`rgb(${rv},${rv},${rv})`
     rc.fillRect(x,0,w,size)
   }
   // Fine horizontal & longitudinal grain streaks.
@@ -134,7 +141,7 @@ function createProceduralBoardTextures(size=1024) {
   for(let i=0;i<220;i++) {
     const x=hash2(i,3.1)*size
     const w=1+hash2(i,7.7)*3.5
-    ac.fillStyle=i%3?'#0f0d0c':'#4a4138'
+    ac.fillStyle=i%3?'#4b311e':'#9c714c'
     ac.fillRect(x,0,w,size)
   }
   ac.globalAlpha=1
@@ -172,7 +179,7 @@ function upgradeBoardWithEbony(tex,ebony) {
   const edge=wood*2, k=size/edge
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
-  c.fillStyle='#252526'
+  c.fillStyle='#7a5539'
   c.fillRect(-wood,-wood,edge,edge)
   c.drawImage(ebony,-wood,-wood,edge,edge)
   c.restore()
@@ -280,15 +287,43 @@ function createBrushedMetalTextures() {
   return {map,roughnessMap}
 }
 
-// Soft contact shadow texture under each stone.
+// Directional elongated penumbra shadow texture aligned along local +X.
+// Plane is 82x56 in world units; stone center maps to x=56/160 so lit side stays tight
+// and soft penumbra projects smoothly along the keyLight vector (+X, +Y).
 function createContactShadowTexture() {
-  const size=128, c=makeCanvas(size,size), ctx=c.getContext('2d')
-  const g=ctx.createRadialGradient(size/2,size/2,size*.14,size/2,size/2,size*.48)
-  g.addColorStop(0,'rgba(0,0,0,0.78)')
-  g.addColorStop(.52,'rgba(0,0,0,0.42)')
-  g.addColorStop(.78,'rgba(0,0,0,0.12)')
-  g.addColorStop(1,'rgba(0,0,0,0)')
-  ctx.fillStyle=g;ctx.fillRect(0,0,size,size)
+  const w=160, h=112, c=makeCanvas(w,h), ctx=c.getContext('2d')
+  const cx=56, cy=h/2
+  const drawEllipse=(x,y,rx,ry,stops)=>{
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.scale(rx,ry)
+    const g=ctx.createRadialGradient(0,0,0,0,0,1)
+    for(const [k,v] of stops) g.addColorStop(k,v)
+    ctx.fillStyle=g
+    ctx.fillRect(-1,-1,2,2)
+    ctx.restore()
+  }
+  // Soft elongated penumbra tail projecting along +X.
+  drawEllipse(cx+28,cy,60,34,[
+    [0,'rgba(12,7,3,0.48)'],
+    [.45,'rgba(12,7,3,0.26)'],
+    [.78,'rgba(12,7,3,0.07)'],
+    [1,'rgba(12,7,3,0)'],
+  ])
+  // Mid directional shadow core bridging stone equator to penumbra.
+  drawEllipse(cx+15,cy,40,26,[
+    [0,'rgba(10,6,2,0.70)'],
+    [.52,'rgba(10,6,2,0.42)'],
+    [.84,'rgba(10,6,2,0.10)'],
+    [1,'rgba(10,6,2,0)'],
+  ])
+  // Tight contact umbra directly beneath the stone base.
+  drawEllipse(cx+2,cy,22,20,[
+    [0,'rgba(6,4,2,0.82)'],
+    [.62,'rgba(6,4,2,0.48)'],
+    [.90,'rgba(6,4,2,0.10)'],
+    [1,'rgba(6,4,2,0)'],
+  ])
   const tex=new CanvasTexture(c)
   tex.minFilter=LinearFilter
   return tex
@@ -313,7 +348,7 @@ function buildDojoEnvironment(renderer) {
   const pmrem=new PMREMGenerator(renderer)
   pmrem.compileEquirectangularShader()
   const envScene=new ThreeScene()
-  envScene.background=new Color(0x0c1318)
+  envScene.background=new Color(0x16120f)
 
   const addPanel=(w,h,pos,rot,color)=>{
     const m=new Mesh(new PlaneGeometry(w,h),new MeshBasicMaterial({color,side:DoubleSide}))
@@ -321,14 +356,14 @@ function buildDojoEnvironment(renderer) {
     m.rotation.set(...rot)
     envScene.add(m)
   }
-  // Overhead soft-box skylight (creates the signature crisp highlight on Go stones).
-  addPanel(22,16,[0,2,18],[0,0,0],new Color(0xf4f0e4).multiplyScalar(2.4))
+  // Softer warm overhead skylight panels (crisp warm-neutral stone highlights).
+  addPanel(26,18,[0,2,18],[0,0,0],new Color(0xfff3de).multiplyScalar(2.1))
   // Warm front-left lantern soft-box.
-  addPanel(16,10,[-16,-12,12],[.45,.65,0],new Color(0xffd79b).multiplyScalar(2.1))
-  // Cool misty mountain sky panel to the back-right.
-  addPanel(24,14,[14,16,10],[-.5,-.55,0],new Color(0x9ac6dc).multiplyScalar(1.6))
-  // Subtle warm table bounce from below.
-  addPanel(28,28,[0,0,-14],[Math.PI,0,0],new Color(0x2c2218).multiplyScalar(.8))
+  addPanel(18,12,[-16,-12,12],[.45,.65,0],new Color(0xffd99e).multiplyScalar(2.0))
+  // Restrained cool misty mountain sky panel to the back-right for subtle rim separation.
+  addPanel(22,12,[14,16,10],[-.5,-.55,0],new Color(0x9cc4d8).multiplyScalar(1.0))
+  // Stronger warm wood bounce plane below the board for natural underside GI reflections.
+  addPanel(34,34,[0,0,-14],[Math.PI,0,0],new Color(0x7a4f2d).multiplyScalar(1.85))
 
   const rt=pmrem.fromScene(envScene,0.04)
   pmrem.dispose()
@@ -496,16 +531,17 @@ export class Stage3D {
   }
 
   _buildLights() {
-    this.ambient=new AmbientLight(0x3a434c,0.48)
+    // Single-pass warm GI fill: restrained warm ambient + warm sky/warm wood bounce hemisphere.
+    this.ambient=new AmbientLight(0x4a3b2c,0.26)
     this.scene.add(this.ambient)
 
-    this.hemi=new HemisphereLight(0xdce8f2,0x2a221a,0.72)
+    this.hemi=new HemisphereLight(0xffeed8,0x8a5c38,1.15)
     this.hemi.position.set(0,0,500)
     this.scene.add(this.hemi)
 
-    // Primary warm overhead-front key light casting crisp stone shadows onto the goban.
-    this.keyLight=new DirectionalLight(0xfff2dc,2.15)
-    this.keyLight.position.set(-220,-340,680)
+    // Primary warm overhead-front key light casting crisp stone shadows toward (+X, +Y).
+    this.keyLight=new DirectionalLight(0xfff0d4,2.35)
+    this.keyLight.position.set(KEY_POS[0],KEY_POS[1],KEY_POS[2])
     this.keyLight.castShadow=true
     this.keyLight.shadow.mapSize.set(1024,1024)
     this.keyLight.shadow.camera.left=-420
@@ -518,8 +554,8 @@ export class Stage3D {
     this.keyLight.shadow.normalBias=0.6
     this.scene.add(this.keyLight)
 
-    // Cool mountain-mist rim light from behind-right for specular edge separation.
-    this.rimLight=new DirectionalLight(0xa4cce0,1.05)
+    // Subtle cool mountain-mist rim accent from behind-right for edge separation.
+    this.rimLight=new DirectionalLight(0xa8cde0,0.55)
     this.rimLight.position.set(360,420,420)
     this.scene.add(this.rimLight)
 
@@ -581,7 +617,7 @@ export class Stage3D {
 
     // 4. Recessed wood-grain goban (wood = 295, top at Z = 0).
     this.boardTex=createProceduralBoardTextures(1024)
-    this.woodBodyMat=new MeshStandardMaterial({color:0x1b1714,roughness:0.65,metalness:0.08})
+    this.woodBodyMat=new MeshStandardMaterial({color:0x3a281b,roughness:0.65,metalness:0.06})
     const woodBody=new Mesh(new BoxGeometry(wood*2,wood*2,8),this.woodBodyMat)
     woodBody.position.set(0,0,-4.05)
     this.scene.add(woodBody)
@@ -589,11 +625,11 @@ export class Stage3D {
     this.boardMat=new MeshPhysicalMaterial({
       map:this.boardTex.map,
       roughnessMap:this.boardTex.roughnessMap,
-      roughness:0.46,
+      roughness:0.48,
       metalness:0.04,
-      clearcoat:0.28,
-      clearcoatRoughness:0.32,
-      envMapIntensity:0.85,
+      clearcoat:0.24,
+      clearcoatRoughness:0.36,
+      envMapIntensity:0.78,
     })
     this.boardTop=new Mesh(new PlaneGeometry(wood*2,wood*2),this.boardMat)
     this.boardTop.position.set(0,0,0)
@@ -606,7 +642,7 @@ export class Stage3D {
 
     // White stones: clearcoat, jade sheen, subsurface jade tint.
     this.whiteMat=new MeshPhysicalMaterial({
-      color:0xf0ece0,
+      color:0xf8f5ee,
       roughness:0.16,
       metalness:0.0,
       clearcoat:1.0,
@@ -623,18 +659,18 @@ export class Stage3D {
       envMapIntensity:1.0,
     })
 
-    // Black stones: satin slate sheen, restrained clearcoat.
+    // Black stones: deep satin-ink black with crisp warm-neutral highlights.
     this.blackMat=new MeshPhysicalMaterial({
-      color:0x191d22,
-      roughness:0.32,
-      metalness:0.04,
-      clearcoat:0.48,
-      clearcoatRoughness:0.24,
-      sheen:0.52,
-      sheenRoughness:0.52,
-      sheenColor:new Color(0x64788c),
-      specularColor:new Color(0x9eb2c6),
-      envMapIntensity:0.95,
+      color:0x0b0b0d,
+      roughness:0.28,
+      metalness:0.02,
+      clearcoat:0.52,
+      clearcoatRoughness:0.20,
+      sheen:0.28,
+      sheenRoughness:0.46,
+      sheenColor:new Color(0x3a3530),
+      specularColor:new Color(0xd8d0c4),
+      envMapIntensity:0.80,
     })
 
     // Translucent materials for dead stones marked during score review.
@@ -642,7 +678,7 @@ export class Stage3D {
       color:0xe0dcd0,roughness:0.3,metalness:0,transparent:true,opacity:0.28,depthWrite:false,
     })
     this.deadBlackMat=new MeshStandardMaterial({
-      color:0x1a1e24,roughness:0.42,metalness:0.04,transparent:true,opacity:0.28,depthWrite:false,
+      color:0x111113,roughness:0.42,metalness:0.02,transparent:true,opacity:0.28,depthWrite:false,
     })
 
     const makePool=(mat,cast)=>{
@@ -660,14 +696,14 @@ export class Stage3D {
     this.deadBlackPool=makePool(this.deadBlackMat,false)
     this.deadWhitePool=makePool(this.deadWhiteMat,false)
 
-    // Soft instanced contact shadow disc under each stone on the wood plane.
+    // Key-light-aligned directional penumbra + cluster occlusion pool (single draw call).
     this.shadowMat=new MeshBasicMaterial({
       map:createContactShadowTexture(),
       transparent:true,
       opacity:0.86,
       depthWrite:false,
     })
-    this.shadowPool=new InstancedMesh(new PlaneGeometry(54,54),this.shadowMat,MAX_STONES)
+    this.shadowPool=new InstancedMesh(new PlaneGeometry(82,56),this.shadowMat,MAX_STONES*2)
     this.shadowPool.count=0
     this.shadowPool.frustumCulled=false
     this.shadowPool.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -788,10 +824,13 @@ export class Stage3D {
 
     const coatScale={eco:0,standard:0.6,high:1.0}[q]
     this.whiteMat.clearcoat=1.0*coatScale
-    this.blackMat.clearcoat=0.48*coatScale
+    this.blackMat.clearcoat=0.52*coatScale
     this.marbleMat.clearcoat=0.35*coatScale
-    this.boardMat.clearcoat=0.28*coatScale
+    this.boardMat.clearcoat=0.24*coatScale
     this.metalMat.clearcoat=0.4*coatScale
+
+    // Preserve directional penumbra contrast even when shadow maps are off (software/eco).
+    this.shadowMat.opacity=shadowsOn?0.76:0.92
 
     // Enable physical transmission on hardware GPUs at high quality; keep standard/eco/software fast.
     const trans=this.software?0:({eco:0,standard:0,high:0.15}[q])
@@ -802,9 +841,9 @@ export class Stage3D {
 
     const env={eco:0.5,standard:0.85,high:1.1}[q]
     this.whiteMat.envMapIntensity=env*1.05
-    this.blackMat.envMapIntensity=env
+    this.blackMat.envMapIntensity=env*0.80
     this.marbleMat.envMapIntensity=env*0.9
-    this.boardMat.envMapIntensity=env*0.85
+    this.boardMat.envMapIntensity=env*0.78
     this.metalMat.envMapIntensity=env*1.15
 
     this.emberEnabled=q!=='eco'
@@ -871,14 +910,41 @@ export class Stage3D {
       const wy=-(Math.floor(p/N)-6)*step
       const isDead=dead?.has(p)
 
-      // Contact shadow at wood surface (softens and scales slightly when lifted).
+      // Directional penumbra shadow aligned along keyLight projection (+X, +Y).
       if(!isDead) {
-        const s=1+lift*0.012
-        dummy.position.set(wx+1.2,wy-1.4,0.08)
-        dummy.rotation.set(0,0,0)
-        dummy.scale.set(s,s,1)
+        const baseShift=13.5
+        const ox=SHADOW_UX*baseShift+SHADOW_PROJ_X*lift*0.75
+        const oy=SHADOW_UY*baseShift+SHADOW_PROJ_Y*lift*0.75
+        const sx=1+lift*0.015
+        const sy=1+lift*0.012
+        dummy.position.set(wx+ox,wy+oy,0.09)
+        dummy.rotation.set(0,0,SHADOW_ANGLE)
+        dummy.scale.set(sx,sy,1)
         dummy.updateMatrix()
         this.shadowPool.setMatrixAt(ns++,dummy.matrix)
+
+        // Deepen contact occlusion slightly for stones with adjacent live neighbors.
+        if(lift===0) {
+          const colIdx=p%N, rowIdx=Math.floor(p/N)
+          let weight=0, nx=0, ny=0
+          const checkNeighbor=(dc,dr,w)=>{
+            const nc=colIdx+dc, nr=rowIdx+dr
+            if(nc<0||nc>=N||nr<0||nr>=N) return
+            const np=nr*N+nc
+            if(board[np]&&!dead?.has(np)) {weight+=w;nx+=dc*w;ny-=dr*w}
+          }
+          checkNeighbor(-1,0,1);checkNeighbor(1,0,1);checkNeighbor(0,-1,1);checkNeighbor(0,1,1)
+          checkNeighbor(-1,-1,.45);checkNeighbor(1,-1,.45);checkNeighbor(-1,1,.45);checkNeighbor(1,1,.45)
+          if(weight>0) {
+            const clamped=Math.min(weight,3)
+            const pull=4.2/weight
+            dummy.position.set(wx+SHADOW_UX*6+nx*pull,wy+SHADOW_UY*6+ny*pull,0.06)
+            dummy.rotation.set(0,0,SHADOW_ANGLE)
+            dummy.scale.set(0.56+clamped*0.06,0.62+clamped*0.06,1)
+            dummy.updateMatrix()
+            this.shadowPool.setMatrixAt(ns++,dummy.matrix)
+          }
+        }
       }
 
       dummy.position.set(wx,wy,lift)
@@ -892,7 +958,7 @@ export class Stage3D {
         if(isDead) this.deadBlackPool.setMatrixAt(ndb++,dummy.matrix)
         else {
           this.blackPool.setMatrixAt(nb,dummy.matrix)
-          col.setRGB(1+v,1+v,1+v*1.2)
+          col.setRGB(1+v,1+v,1+v)
           this.blackPool.setColorAt(nb,col)
           nb++
         }
