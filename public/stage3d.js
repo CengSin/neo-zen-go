@@ -16,6 +16,7 @@ import {
   InstancedMesh,
   LatheGeometry,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -75,27 +76,27 @@ function drawInlayAndGrid(c,size) {
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
   const edge=wood*2
-  // Gentle warm studio sheen preserving board luminance and wood grain.
+  // Gentle warm studio sheen preserving honey-kaya luminance and wood grain.
   const finish=c.createLinearGradient(0,-wood,0,wood)
-  for(const [stop,col] of [[0,'#ffe8c412'],[.28,'#ffdba60a'],[.72,'#4a2e1810'],[1,'#1f130a1a']])
+  for(const [stop,col] of [[0,'#fff3db12'],[.32,'#ffe6bd08'],[.76,'#4a301808'],[1,'#2a1a0c12']])
     finish.addColorStop(stop,col)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
 
-  // Double metallic perimeter inlay.
+  // Double bronze-gold perimeter inlay harmonizing with honey-kaya.
   const metal=c.createLinearGradient(-wood,0,wood,0)
-  for(const [i,col] of ['#765134','#e9cc92','#725330','#ffe4ac','#806142','#e0bc82','#785331'].entries())
+  for(const [i,col] of ['#4d331d','#a8834f','#49311c','#bfa06b','#543922','#9f7b49','#4d331d'].entries())
     metal.addColorStop(i/6,col)
-  for(const [inset,color,width] of [[1,'#0d0c0be0',5],[3.5,'#f8dfaf58',1.2],[7.5,'#08090ca8',2.6],[7,metal,1.25],[10,'#b89b6778',.8]]) {
+  for(const [inset,color,width] of [[1,'#24160bd8',4.8],[3.5,'#e9cf9f48',1.15],[7.5,'#1c110896',2.5],[7,metal,1.25],[10,'#6e4f2d68',.8]]) {
     c.strokeStyle=color;c.lineWidth=width
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
 
-  // Crisp 13x13 inlaid gold grid lines with high legibility against warm walnut.
-  const gold=c.createLinearGradient(-wood,0,wood,0)
-  for(const [i,col] of ['#f2d898','#fff1c2','#fae2a8','#fff8d6','#f8dfa2','#fff2c4','#f0d696'].entries())
-    gold.addColorStop(i/6,col)
+  // Crisp 13x13 dark-bronze ink grid lines tuned for 3.7:1 minification with trilinear mipmaps.
+  const ink=c.createLinearGradient(-wood,0,wood,0)
+  for(const [i,col] of ['#180e07','#21140a','#150c06','#1f1309','#170e07','#20130a','#160d06'].entries())
+    ink.addColorStop(i/6,col)
   const end=6*step
-  for(const [d,color,width] of [[.65,'#160c05cc',2.35],[0,gold,2.05],[-.12,'#fffdf0e0',.85]]) {
+  for(const [d,color,width] of [[.3,'#3b26134a',3.3],[0,ink,2.85],[0,'#0d0703f2',1.85]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -104,54 +105,54 @@ function drawInlayAndGrid(c,size) {
     c.strokeStyle=color;c.lineWidth=width;c.stroke()
   }
 
-  // Five star points (hoshi).
+  // Five star points (hoshi) in crisp dark-bronze ink.
   for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
-    c.beginPath();c.arc(x*step,y*step,4.7,0,Math.PI*2)
-    c.fillStyle='#efd494';c.fill()
-    c.lineWidth=.95;c.strokeStyle='#fff6d2';c.stroke()
+    c.beginPath();c.arc(x*step,y*step,4.85,0,Math.PI*2)
+    c.fillStyle='#140c06';c.fill()
+    c.lineWidth=.95;c.strokeStyle='#342112';c.stroke()
   }
   c.restore()
 }
 
-// Frame-1 procedural ebony wood + inlaid grid texture (fast, zero image blocking).
-function createProceduralBoardTextures(size=2048) {
+// Frame-1 procedural honey-kaya wood + dark-bronze ink grid texture (fast, zero image blocking).
+function createProceduralBoardTextures(size=2048,maxAnisotropy=8) {
   const albedo=makeCanvas(size,size), ac=albedo.getContext('2d')
   const rough=makeCanvas(size,size), rc=rough.getContext('2d')
 
-  // Procedural longitudinal warm roasted walnut grain.
-  ac.fillStyle='#6c4a30'
+  // Procedural longitudinal warm honey-kaya grain matching regenerated ebony.webp.
+  ac.fillStyle='#6e4f27'
   ac.fillRect(0,0,size,size)
-  rc.fillStyle='#909090'
+  rc.fillStyle='#a8a8a8'
   rc.fillRect(0,0,size,size)
 
   const bands=96
   for(let i=0;i<bands;i++) {
     const x=i*size/bands,w=size/bands+1
     const n=fbm(i*.22,1.7,3)
-    const r=Math.round(96+n*30), g=Math.round(66+n*22), b=Math.round(43+n*15)
+    const r=Math.round(101+n*19), g=Math.round(71+n*15), b=Math.round(34+n*10)
     ac.fillStyle=`rgb(${r},${g},${b})`
     ac.fillRect(x,0,w,size)
-    const rv=Math.round(126+n*42)
+    const rv=Math.round(148+n*36)
     rc.fillStyle=`rgb(${rv},${rv},${rv})`
     rc.fillRect(x,0,w,size)
   }
-  // Fine horizontal & longitudinal grain streaks.
-  ac.globalAlpha=.14
+  // Fine longitudinal grain streaks.
+  ac.globalAlpha=.12
   for(let i=0;i<220;i++) {
     const x=hash2(i,3.1)*size
-    const w=1+hash2(i,7.7)*3.5
-    ac.fillStyle=i%3?'#4b311e':'#9c714c'
+    const w=1.2+hash2(i,7.7)*3.2
+    ac.fillStyle=i%3?'#503618':'#916c3c'
     ac.fillRect(x,0,w,size)
   }
   ac.globalAlpha=1
 
   drawInlayAndGrid(ac,size)
 
-  // Make gold grid lines smoother (lower roughness) so they glint dynamically.
+  // Raise ink grid line roughness (matte ink) to prevent overhead glare and stay aligned with albedo lines.
   const k=size/(wood*2)
   rc.save()
   rc.setTransform(k,0,0,k,size/2,size/2)
-  rc.strokeStyle='#343434';rc.lineWidth=2.4
+  rc.strokeStyle='#dedede';rc.lineWidth=2.9
   const end=6*step
   rc.beginPath()
   for(let v=-end;v<=end;v+=step) {
@@ -159,17 +160,26 @@ function createProceduralBoardTextures(size=2048) {
     rc.moveTo(-end,v);rc.lineTo(end,v)
   }
   rc.stroke()
+  for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
+    rc.beginPath();rc.arc(x*step,y*step,4.9,0,Math.PI*2)
+    rc.fillStyle='#dedede';rc.fill()
+  }
+  rc.strokeStyle='#8c8c8c';rc.lineWidth=1.8
   rc.strokeRect(7-wood,7-wood,(wood-7)*2,(wood-7)*2)
   rc.restore()
 
+  const aniso=Math.max(1,Math.min(8,maxAnisotropy||1))
   const map=new CanvasTexture(albedo)
   map.colorSpace=SRGBColorSpace
-  map.anisotropy=8
-  map.generateMipmaps=false
-  map.minFilter=LinearFilter
+  map.anisotropy=aniso
+  map.generateMipmaps=true
+  map.minFilter=LinearMipmapLinearFilter
   map.magFilter=LinearFilter
   const roughnessMap=new CanvasTexture(rough)
-  roughnessMap.anisotropy=4
+  roughnessMap.anisotropy=aniso
+  roughnessMap.generateMipmaps=true
+  roughnessMap.minFilter=LinearMipmapLinearFilter
+  roughnessMap.magFilter=LinearFilter
   return {albedo,rough,map,roughnessMap}
 }
 
@@ -180,15 +190,46 @@ function upgradeBoardWithEbony(tex,ebony) {
   const edge=wood*2, k=size/edge
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
-  c.fillStyle='#7a5539'
+  c.fillStyle='#6e4f27'
   c.fillRect(-wood,-wood,edge,edge)
   c.drawImage(ebony,-wood,-wood,edge,edge)
   c.restore()
   drawInlayAndGrid(c,size)
+  tex.map.generateMipmaps=true
+  tex.map.minFilter=LinearMipmapLinearFilter
+  tex.map.magFilter=LinearFilter
   tex.map.needsUpdate=true
 }
 
-// Frame-1 procedural veined dark marble plinth texture.
+function applyPlinthOverlays(ac,size) {
+  // Baked contact shadow under the metallic surround, gentle outer edge falloff, and warm front light pool.
+  const k=size/(slab*2)
+  ac.save()
+  ac.setTransform(k,0,0,k,size/2,size/2)
+  for(let i=0;i<4;i++) {
+    const shade=ac.createLinearGradient(0,frame-38,0,frame+28)
+    shade.addColorStop(0,'#0e0a0700');shade.addColorStop(.55,'#0e0a0748');shade.addColorStop(1,'#0e0a0700')
+    ac.fillStyle=shade
+    ac.beginPath();ac.moveTo(-frame+38,frame-38);ac.lineTo(frame-38,frame-38)
+    ac.lineTo(frame+28,frame+28);ac.lineTo(-frame-28,frame+28);ac.fill()
+    // Soft outer edge falloff along each plinth border so 2D surround frames the board gently.
+    const edgeFade=ac.createLinearGradient(0,slab-54,0,slab)
+    edgeFade.addColorStop(0,'#17141100');edgeFade.addColorStop(.68,'#1714112b');edgeFade.addColorStop(1,'#12100d5c')
+    ac.fillStyle=edgeFade
+    ac.beginPath();ac.moveTo(-slab+54,slab-54);ac.lineTo(slab-54,slab-54)
+    ac.lineTo(slab,slab);ac.lineTo(-slab,slab);ac.fill()
+    ac.rotate(Math.PI/2)
+  }
+  ac.save()
+  ac.translate(0,frame+8);ac.scale(1,.22)
+  const pool=ac.createRadialGradient(0,0,0,0,0,frame)
+  pool.addColorStop(0,'#ffd99630');pool.addColorStop(.55,'#f7be6d1c');pool.addColorStop(1,'#f7ad5700')
+  ac.fillStyle=pool;ac.fillRect(-frame,-frame,frame*2,frame*2)
+  ac.restore()
+  ac.restore()
+}
+
+// Frame-1 procedural veined warm stone plinth texture.
 function createProceduralMarbleTextures(size=512) {
   const albedo=makeCanvas(size,size), ac=albedo.getContext('2d')
   const rough=makeCanvas(size,size), rc=rough.getContext('2d')
@@ -202,40 +243,24 @@ function createProceduralMarbleTextures(size=512) {
       const warp=fbm(nx*3.4+1.2,ny*3.4+2.1,3)
       const veinWave=Math.abs(Math.sin((nx*5.2+ny*3.6+warp*2.8)*Math.PI))
       const vein=Math.pow(1-veinWave,7)
-      const fine=Math.pow(1-Math.abs(Math.sin((nx*11-ny*8+warp*4.2)*Math.PI)),10)*.55
-      const base=24+warp*18
-      const v=vein*78+fine*46
+      const fine=Math.pow(1-Math.abs(Math.sin((nx*11-ny*8+warp*4.2)*Math.PI)),10)*.36
+      // Gentle radial softening toward the outer stone perimeter.
+      const edgeDist=Math.max(Math.abs(nx-.5),Math.abs(ny-.5))*2
+      const falloff=1-Math.pow(Math.max(0,(edgeDist-.66)/.34),1.6)*.18
+      const base=(104+warp*22)*falloff
+      const v=(vein*34+fine*20)*falloff
       const idx=(y*size+x)*4
-      d[idx]=Math.min(255,base+v*1.04)
-      d[idx+1]=Math.min(255,base+2+v*1.02)
-      d[idx+2]=Math.min(255,base+6+v*.96)
+      d[idx]=Math.min(255,base*1.08+v*1.05)
+      d[idx+1]=Math.min(255,base*1.02+v*1.00)
+      d[idx+2]=Math.min(255,base*.92+v*.90)
       d[idx+3]=255
-      const rv=Math.max(48,Math.min(220,128-vein*48+warp*34))
+      const rv=Math.max(88,Math.min(228,154-vein*34+warp*32))
       rd[idx]=rd[idx+1]=rd[idx+2]=rv;rd[idx+3]=255
     }
   }
   ac.putImageData(img,0,0)
   rc.putImageData(rimg,0,0)
-
-  // Baked contact shadow under the metallic surround and subtle front light pool.
-  const k=size/(slab*2)
-  ac.save()
-  ac.setTransform(k,0,0,k,size/2,size/2)
-  for(let i=0;i<4;i++) {
-    const shade=ac.createLinearGradient(0,frame-40,0,frame+26)
-    shade.addColorStop(0,'#06050500');shade.addColorStop(.58,'#06050588');shade.addColorStop(1,'#06050500')
-    ac.fillStyle=shade
-    ac.beginPath();ac.moveTo(-frame+40,frame-40);ac.lineTo(frame-40,frame-40)
-    ac.lineTo(frame+26,frame+26);ac.lineTo(-frame-26,frame+26);ac.fill()
-    ac.rotate(Math.PI/2)
-  }
-  ac.save()
-  ac.translate(0,frame+8);ac.scale(1,.22)
-  const pool=ac.createRadialGradient(0,0,0,0,0,frame)
-  pool.addColorStop(0,'#ffd68b2e');pool.addColorStop(.55,'#ffbc621c');pool.addColorStop(1,'#f7ad5700')
-  ac.fillStyle=pool;ac.fillRect(-frame,-frame,frame*2,frame*2)
-  ac.restore()
-  ac.restore()
+  applyPlinthOverlays(ac,size)
 
   const map=new CanvasTexture(albedo)
   map.colorSpace=SRGBColorSpace
@@ -252,10 +277,11 @@ function upgradeMarbleWithSlate(tex,slateImg) {
   const k=size/(slab*2)
   c.save()
   c.setTransform(k,0,0,k,size/2,size/2)
-  c.globalAlpha=.72
+  c.globalAlpha=.16
   c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
   c.globalAlpha=1
   c.restore()
+  applyPlinthOverlays(c,size)
   tex.map.needsUpdate=true
 }
 
@@ -513,6 +539,7 @@ export class Stage3D {
     this._buildTerritoryMarkers()
 
     this.setQuality(this.quality)
+    canvas.__stage3d=this
 
     this._handleLost=e=>{
       e.preventDefault()
@@ -569,16 +596,16 @@ export class Stage3D {
   }
 
   _buildBoard() {
-    // 1. Beveled marble-veined plinth (slab = 406).
+    // 1. Beveled warm-stone plinth (slab = 406).
     this.marbleTex=createProceduralMarbleTextures(512)
     this.marbleMat=new MeshPhysicalMaterial({
       map:this.marbleTex.map,
       roughnessMap:this.marbleTex.roughnessMap,
-      roughness:0.42,
-      metalness:0.06,
-      clearcoat:0.35,
-      clearcoatRoughness:0.28,
-      envMapIntensity:0.9,
+      roughness:0.56,
+      metalness:0.04,
+      clearcoat:0.22,
+      clearcoatRoughness:0.40,
+      envMapIntensity:0.78,
     })
     this.plinthMesh=new Mesh(createPlinthGeometry(),this.marbleMat)
     this.plinthMesh.receiveShadow=true
@@ -617,9 +644,10 @@ export class Stage3D {
     }
     this.scene.add(this.surroundGroup)
 
-    // 4. Recessed wood-grain goban (wood = 295, top at Z = 0).
-    this.boardTex=createProceduralBoardTextures(2048)
-    this.woodBodyMat=new MeshStandardMaterial({color:0x3a281b,roughness:0.65,metalness:0.06})
+    // 4. Recessed honey-kaya wood-grain goban (wood = 295, top at Z = 0).
+    const maxAniso=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
+    this.boardTex=createProceduralBoardTextures(2048,maxAniso)
+    this.woodBodyMat=new MeshStandardMaterial({color:0x6e4e2e,roughness:0.62,metalness:0.04})
     const woodBody=new Mesh(new BoxGeometry(wood*2,wood*2,8),this.woodBodyMat)
     woodBody.position.set(0,0,-4.05)
     this.scene.add(woodBody)
@@ -627,11 +655,11 @@ export class Stage3D {
     this.boardMat=new MeshPhysicalMaterial({
       map:this.boardTex.map,
       roughnessMap:this.boardTex.roughnessMap,
-      roughness:0.48,
-      metalness:0.04,
-      clearcoat:0.24,
-      clearcoatRoughness:0.36,
-      envMapIntensity:0.78,
+      roughness:0.56,
+      metalness:0.02,
+      clearcoat:0.16,
+      clearcoatRoughness:0.42,
+      envMapIntensity:0.62,
     })
     this.boardTop=new Mesh(new PlaneGeometry(wood*2,wood*2),this.boardMat)
     this.boardTop.position.set(0,0,0)
@@ -828,7 +856,7 @@ export class Stage3D {
     this._coatScale=coatScale
     this._shadowsOn=shadowsOn
     this.blackMat.clearcoat=0.52*coatScale
-    this.marbleMat.clearcoat=0.35*coatScale
+    this.marbleMat.clearcoat=0.22*coatScale
     this.metalMat.clearcoat=0.4*coatScale
 
     // Enable physical transmission on hardware GPUs at high quality; keep standard/eco/software fast.
@@ -841,7 +869,7 @@ export class Stage3D {
     const env={eco:0.5,standard:0.85,high:1.1}[q]
     this._envScale=env
     this.blackMat.envMapIntensity=env*0.80
-    this.marbleMat.envMapIntensity=env*0.9
+    this.marbleMat.envMapIntensity=env*0.78
     this.metalMat.envMapIntensity=env*1.15
 
     this._applyViewTuning(this.viewT)
@@ -860,29 +888,34 @@ export class Stage3D {
     const coatScale=this._coatScale??1.0
     const env=this._envScale??1.1
 
-    // Suppress overhead skylight reflection glare on the horizontal wood plane.
-    this.boardMat.clearcoat=0.24*coatScale*(1-0.90*e)
-    this.boardMat.roughness=0.48+0.32*e
-    this.boardMat.clearcoatRoughness=0.36+0.44*e
-    this.boardMat.envMapIntensity=env*(0.78-0.58*e)
+    // Suppress overhead skylight reflection glare on the horizontal honey-kaya wood plane.
+    this.boardMat.clearcoat=0.16*coatScale*(1-e)
+    this.boardMat.roughness=0.56+0.34*e
+    this.boardMat.clearcoatRoughness=0.42+0.48*e
+    this.boardMat.envMapIntensity=env*(0.62-0.50*e)
 
-    // Attenuate unshadowed ambient/hemi fill overhead while preserving warm directional key.
+    // Calibrate overhead fill and key so 2D honey-kaya lands near 16%-20% luminance with >=3.5:1 stone contrast.
     this.ambient.intensity=0.26*(1-0.68*e)
-    this.hemi.intensity=1.15*(1-0.62*e)
-    this.rimLight.intensity=0.55*(1-0.45*e)
-    this.keyLight.intensity=2.35+1.15*e
+    this.hemi.intensity=1.15*(1-0.44*e)
+    this.rimLight.intensity=0.55*(1-0.36*e)
+    this.keyLight.intensity=2.35+2.65*e
     const targetZ=KEY_POS[2]-320*e
     if(Math.abs(this.keyLight.position.z-targetZ)>0.01) {
       this.keyLight.position.set(KEY_POS[0],KEY_POS[1],targetZ)
       if(this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate=true
     }
 
-    // Keep overhead white stones dimensional instead of clipping flat under skylight glare.
+    // Keep overhead white stones dimensional and high-contrast without clipping flat under skylight glare.
     this.whiteMat.clearcoat=1.0*coatScale*(1-0.42*e)
     this.whiteMat.clearcoatRoughness=0.08+0.12*e
     this.whiteMat.roughness=0.16+0.10*e
     this.whiteMat.sheen=0.45*(1-0.55*e)
     this.whiteMat.envMapIntensity=env*(1.05-0.55*e)
+    this.whiteMat.emissive.setHex(0xf6f2e8)
+    this.whiteMat.emissiveIntensity=0.22*e
+    this.blackMat.sheen=0.28*(1-0.75*e)
+    this.blackMat.specularIntensity=1-0.55*e
+    this.blackMat.clearcoat=0.52*coatScale*(1-0.68*e)
 
     // Project directional contact shadows further along keyLight vector overhead.
     const extraShift=5.5*e
@@ -1055,6 +1088,7 @@ export class Stage3D {
 
   dispose() {
     this.disposed=true
+    if(this.canvas.__stage3d===this) delete this.canvas.__stage3d
     this.canvas.removeEventListener('webglcontextlost',this._handleLost)
     this.canvas.removeEventListener('webglcontextrestored',this._handleRestored)
     if(this.envRT) this.envRT.dispose()

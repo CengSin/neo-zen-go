@@ -6,26 +6,36 @@ function gradient(c,extent,colors) {
   return g
 }
 
-// Paint the orthographic slate borders, contact shadows, and warm front light pool.
+// Paint the orthographic warm-stone borders, contact shadows, soft edge falloff, and warm front light pool.
 function slate(c,slateImg) {
-  c.fillStyle='#191a1c'
+  c.fillStyle='#70675c'
   c.fillRect(-slab,-slab,slab*2,slab*2)
-  if(slateImg?.naturalWidth>0) c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
-  // Bake the contact shadow once instead of blurring each projected edge.
+  if(slateImg?.naturalWidth>0) {
+    c.save()
+    c.globalAlpha=.16
+    c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
+    c.restore()
+  }
+  // Bake the contact shadow and soft outer edge falloff once instead of blurring each projected edge.
   for(let i=0;i<4;i++) {
     const shade=c.createLinearGradient(0,frame-46,0,frame+22)
-    shade.addColorStop(0,'#08060600');shade.addColorStop(.6,'#08060650');shade.addColorStop(1,'#08060600')
+    shade.addColorStop(0,'#0e0a0700');shade.addColorStop(.6,'#0e0a074a');shade.addColorStop(1,'#0e0a0700')
     c.fillStyle=shade
     c.beginPath();c.moveTo(-frame+46,frame-46);c.lineTo(frame-46,frame-46)
     c.lineTo(frame+22,frame+22);c.lineTo(-frame-22,frame+22);c.fill()
+    const edgeFade=c.createLinearGradient(0,slab-54,0,slab)
+    edgeFade.addColorStop(0,'#17141100');edgeFade.addColorStop(.68,'#17141136');edgeFade.addColorStop(1,'#12100d72')
+    c.fillStyle=edgeFade
+    c.beginPath();c.moveTo(-slab+54,slab-54);c.lineTo(slab-54,slab-54)
+    c.lineTo(slab,slab);c.lineTo(-slab,slab);c.fill()
     c.rotate(Math.PI/2)
   }
-  c.strokeStyle='#b7b4b32e';c.lineWidth=2
+  c.strokeStyle='#d4c7b428';c.lineWidth=2
   c.strokeRect(1-slab,1-slab,2*slab-2,2*slab-2)
   c.save()
   c.translate(0,frame+4);c.scale(1,.18)
   const pool=c.createRadialGradient(0,0,0,0,0,frame)
-  pool.addColorStop(0,'#ffd68b36');pool.addColorStop(.57,'#ffbc6224');pool.addColorStop(1,'#f7ad5700')
+  pool.addColorStop(0,'#ffd99632');pool.addColorStop(.57,'#f7be6d20');pool.addColorStop(1,'#f7ad5700')
   c.fillStyle=pool;c.fillRect(-frame,-frame,frame*2,frame*2)
   c.restore()
 }
@@ -49,19 +59,19 @@ function surround(c) {
 
 function board(c,ebony) {
   const edge=wood*2
-  c.fillStyle='#6c4a30';c.fillRect(-wood,-wood,edge,edge)
+  c.fillStyle='#6e4f27';c.fillRect(-wood,-wood,edge,edge)
   if(ebony?.naturalWidth>0) c.drawImage(ebony,-wood,-wood,edge,edge)
   const finish=c.createLinearGradient(0,-wood,0,wood)
-  for(const [k,v] of [[0,'#ffe8c40c'],[.28,'#ffdba606'],[.72,'#4a2e1810'],[1,'#1f130a1a']]) finish.addColorStop(k,v)
+  for(const [k,v] of [[0,'#fff3db10'],[.32,'#ffe6bd06'],[.76,'#4a301808'],[1,'#2a1a0c12']]) finish.addColorStop(k,v)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
-  const metal=gradient(c,wood,['#765134','#e9cc92','#725330','#ffe4ac','#806142','#e0bc82','#785331'])
-  for(const [inset,color,width] of [[1,'#0d0c0be0',5],[3.5,'#f8dfaf52',1.1],[7.5,'#08090ca8',2.6],[7,metal,1.05],[10,'#b89b676e',.7]]) {
+  const metal=gradient(c,wood,['#4d331d','#a8834f','#49311c','#bfa06b','#543922','#9f7b49','#4d331d'])
+  for(const [inset,color,width] of [[1,'#24160bd8',4.8],[3.5,'#e9cf9f48',1.1],[7.5,'#1c110896',2.5],[7,metal,1.05],[10,'#6e4f2d68',.7]]) {
     c.strokeStyle=color;c.lineWidth=width
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
-  const gold=gradient(c,wood,['#ebd08e','#ffecb8','#f4da9c','#fff5ce','#f2d898','#ffedb8','#e9ce8c'])
+  const ink=gradient(c,wood,['#180e07','#21140a','#150c06','#1f1309','#170e07','#20130a','#160d06'])
   const end=6*step,fine=innerWidth<970 && devicePixelRatio<1.6
-  for(const [d,color,width] of [[.55,'#160c05cc',fine?2.55:2.35],[0,gold,fine?2.0:1.85],[-.18,'#fffbe8c8',.72]]) {
+  for(const [d,color,width] of [[.3,'#3b26134a',fine?3.2:3.0],[0,ink,fine?2.75:2.55],[0,'#0d0703f2',1.65]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -70,9 +80,9 @@ function board(c,ebony) {
     c.strokeStyle=color;c.lineWidth=width;c.stroke()
   }
   for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
-    c.beginPath();c.arc(x*step,y*step,4.65,0,Math.PI*2)
-    c.fillStyle='#efd494';c.fill()
-    c.lineWidth=.95;c.strokeStyle='#fff6d2';c.stroke()
+    c.beginPath();c.arc(x*step,y*step,4.8,0,Math.PI*2)
+    c.fillStyle='#140c06';c.fill()
+    c.lineWidth=.95;c.strokeStyle='#342112';c.stroke()
   }
 }
 

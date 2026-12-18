@@ -27,13 +27,13 @@ for(let j=0,k=0;j<h;j++){
     const fibre=noise(growth*.78,v*.02)
     const band=noise(.051*x,.012*v)
     const grain=band*14+stria*24+pores*22+fibre*14+rings*3.2-11*Math.pow((1+rings)/2,12)
-    const gloss=Math.exp(-((u+.23*v)**2/44000+(v+96)**2/38000))
-    const light=80+16*gloss+4*Math.cos(v*.014)-5*(u/310)**2-3*(v/180)**2
-    const value=light+grain*.9+(rand()-.5)*7+noise(.5*u,.4*v)*7
-    const warm=band*8+stria*5
-    rgb[k++]=byte(value*1.20+10+warm)
-    rgb[k++]=byte(value*.89+2+warm*.32)
-    rgb[k++]=byte(value*.62-2-warm*.25+gloss*2)
+    const gloss=Math.exp(-((u+.23*v)**2/56000+(v+96)**2/50000))
+    const light=72+5*gloss+2*Math.cos(v*.014)-2*(u/310)**2-1.2*(v/180)**2
+    const value=light+grain*.54+(rand()-.5)*4+noise(.5*u,.4*v)*4
+    const warm=band*5+stria*3
+    rgb[k++]=byte(value*1.36+12+warm)
+    rgb[k++]=byte(value*1.04+4+warm*.36)
+    rgb[k++]=byte(value*.56-1-warm*.18+gloss*1.2)
   }
 }
 process.stdout.write('P6\n'+w+' '+h+'\n255\n')

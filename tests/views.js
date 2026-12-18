@@ -2,7 +2,8 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const url=process.env.URL||'http://127.0.0.1:8093'
 const args=process.env.TEST_HOST_IP?['--host-resolver-rules=MAP '+new URL(url).hostname+' '+process.env.TEST_HOST_IP]:[]
-const browser=await chromium.launch({args})
+const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined
+const browser=await chromium.launch({args,executablePath})
 try {
   const page=await browser.newPage()
   const errors=[]
