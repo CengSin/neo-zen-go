@@ -16,7 +16,6 @@ import {
   InstancedMesh,
   LatheGeometry,
   LinearFilter,
-  LinearMipmapLinearFilter,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -93,10 +92,10 @@ function drawInlayAndGrid(c,size) {
 
   // Crisp 13x13 inlaid gold grid lines with high legibility against warm walnut.
   const gold=c.createLinearGradient(-wood,0,wood,0)
-  for(const [i,col] of ['#e2c382','#fae4ae','#edd193','#fff0c4','#ebd090','#fbe6b2','#e0c180'].entries())
+  for(const [i,col] of ['#f2d898','#fff1c2','#fae2a8','#fff8d6','#f8dfa2','#fff2c4','#f0d696'].entries())
     gold.addColorStop(i/6,col)
   const end=6*step
-  for(const [d,color,width] of [[.75,'#1a0f07b8',2.8],[0,gold,2.15],[-.25,'#fffbe6a8',.8]]) {
+  for(const [d,color,width] of [[.65,'#160c05cc',2.35],[0,gold,2.05],[-.12,'#fffdf0e0',.85]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -115,7 +114,7 @@ function drawInlayAndGrid(c,size) {
 }
 
 // Frame-1 procedural ebony wood + inlaid grid texture (fast, zero image blocking).
-function createProceduralBoardTextures(size=1024) {
+function createProceduralBoardTextures(size=2048) {
   const albedo=makeCanvas(size,size), ac=albedo.getContext('2d')
   const rough=makeCanvas(size,size), rc=rough.getContext('2d')
 
@@ -166,7 +165,9 @@ function createProceduralBoardTextures(size=1024) {
   const map=new CanvasTexture(albedo)
   map.colorSpace=SRGBColorSpace
   map.anisotropy=8
-  map.minFilter=LinearMipmapLinearFilter
+  map.generateMipmaps=false
+  map.minFilter=LinearFilter
+  map.magFilter=LinearFilter
   const roughnessMap=new CanvasTexture(rough)
   roughnessMap.anisotropy=4
   return {albedo,rough,map,roughnessMap}
@@ -174,7 +175,7 @@ function createProceduralBoardTextures(size=1024) {
 
 function upgradeBoardWithEbony(tex,ebony) {
   if(!ebony?.naturalWidth) return
-  const size=1024
+  const size=tex.albedo.width
   const c=tex.albedo.getContext('2d')
   const edge=wood*2, k=size/edge
   c.save()
@@ -462,6 +463,7 @@ export class Stage3D {
     this.disposed=false
     this.contextLost=false
     this.quality=['high','standard','eco'].includes(opts.quality)?opts.quality:'high'
+    this.viewT=0
     this.emberEnabled=true
     this.emberLevel=0
 
@@ -616,7 +618,7 @@ export class Stage3D {
     this.scene.add(this.surroundGroup)
 
     // 4. Recessed wood-grain goban (wood = 295, top at Z = 0).
-    this.boardTex=createProceduralBoardTextures(1024)
+    this.boardTex=createProceduralBoardTextures(2048)
     this.woodBodyMat=new MeshStandardMaterial({color:0x3a281b,roughness:0.65,metalness:0.06})
     const woodBody=new Mesh(new BoxGeometry(wood*2,wood*2,8),this.woodBodyMat)
     woodBody.position.set(0,0,-4.05)
@@ -823,14 +825,11 @@ export class Stage3D {
     }
 
     const coatScale={eco:0,standard:0.6,high:1.0}[q]
-    this.whiteMat.clearcoat=1.0*coatScale
+    this._coatScale=coatScale
+    this._shadowsOn=shadowsOn
     this.blackMat.clearcoat=0.52*coatScale
     this.marbleMat.clearcoat=0.35*coatScale
-    this.boardMat.clearcoat=0.24*coatScale
     this.metalMat.clearcoat=0.4*coatScale
-
-    // Preserve directional penumbra contrast even when shadow maps are off (software/eco).
-    this.shadowMat.opacity=shadowsOn?0.76:0.92
 
     // Enable physical transmission on hardware GPUs at high quality; keep standard/eco/software fast.
     const trans=this.software?0:({eco:0,standard:0,high:0.15}[q])
@@ -840,16 +839,56 @@ export class Stage3D {
     }
 
     const env={eco:0.5,standard:0.85,high:1.1}[q]
-    this.whiteMat.envMapIntensity=env*1.05
+    this._envScale=env
     this.blackMat.envMapIntensity=env*0.80
     this.marbleMat.envMapIntensity=env*0.9
-    this.boardMat.envMapIntensity=env*0.78
     this.metalMat.envMapIntensity=env*1.15
+
+    this._applyViewTuning(this.viewT)
 
     this.emberEnabled=q!=='eco'
     if(!this.emberEnabled) this.setEmber(0)
 
     this.render()
+  }
+
+  // Smoothly scale board reflection, fill lights, key elevation, white stone specular,
+  // and contact shadow offset by camera elevation t with zero discontinuity at t = 1.
+  _applyViewTuning(t) {
+    const clamped=Math.min(1,Math.max(0,t||0))
+    const e=clamped*clamped*(3-2*clamped)
+    const coatScale=this._coatScale??1.0
+    const env=this._envScale??1.1
+
+    // Suppress overhead skylight reflection glare on the horizontal wood plane.
+    this.boardMat.clearcoat=0.24*coatScale*(1-0.90*e)
+    this.boardMat.roughness=0.48+0.32*e
+    this.boardMat.clearcoatRoughness=0.36+0.44*e
+    this.boardMat.envMapIntensity=env*(0.78-0.58*e)
+
+    // Attenuate unshadowed ambient/hemi fill overhead while preserving warm directional key.
+    this.ambient.intensity=0.26*(1-0.68*e)
+    this.hemi.intensity=1.15*(1-0.62*e)
+    this.rimLight.intensity=0.55*(1-0.45*e)
+    this.keyLight.intensity=2.35+1.15*e
+    const targetZ=KEY_POS[2]-320*e
+    if(Math.abs(this.keyLight.position.z-targetZ)>0.01) {
+      this.keyLight.position.set(KEY_POS[0],KEY_POS[1],targetZ)
+      if(this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate=true
+    }
+
+    // Keep overhead white stones dimensional instead of clipping flat under skylight glare.
+    this.whiteMat.clearcoat=1.0*coatScale*(1-0.42*e)
+    this.whiteMat.clearcoatRoughness=0.08+0.12*e
+    this.whiteMat.roughness=0.16+0.10*e
+    this.whiteMat.sheen=0.45*(1-0.55*e)
+    this.whiteMat.envMapIntensity=env*(1.05-0.55*e)
+
+    // Project directional contact shadows further along keyLight vector overhead.
+    const extraShift=5.5*e
+    this.shadowPool.position.set(SHADOW_UX*extraShift,SHADOW_UY*extraShift,0)
+    const baseOpacity=this._shadowsOn?0.76:0.92
+    this.shadowMat.opacity=Math.min(0.98,baseOpacity+0.08*e)
   }
 
   setEmber(opacity) {
@@ -893,6 +932,8 @@ export class Stage3D {
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert()
     this.camera.isOrthographicCamera=t>0.999
     this.camera.isPerspectiveCamera=t<=0.999
+    this.viewT=t
+    this._applyViewTuning(t)
   }
 
   // Update all instanced board stones, landing stone height, and territory markers.

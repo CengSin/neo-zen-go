@@ -52,19 +52,16 @@ function board(c,ebony) {
   c.fillStyle='#6c4a30';c.fillRect(-wood,-wood,edge,edge)
   if(ebony?.naturalWidth>0) c.drawImage(ebony,-wood,-wood,edge,edge)
   const finish=c.createLinearGradient(0,-wood,0,wood)
-  for(const [k,v] of [[0,'#ffe8c412'],[.28,'#ffdba60a'],[.72,'#4a2e1810'],[1,'#1f130a1a']]) finish.addColorStop(k,v)
+  for(const [k,v] of [[0,'#ffe8c40c'],[.28,'#ffdba606'],[.72,'#4a2e1810'],[1,'#1f130a1a']]) finish.addColorStop(k,v)
   c.fillStyle=finish;c.fillRect(-wood,-wood,edge,edge)
-  const glint=c.createRadialGradient(-36,-208,0,-36,-208,256)
-  glint.addColorStop(0,'#fff4df1c');glint.addColorStop(1,'#fff4df00')
-  c.fillStyle=glint;c.fillRect(-wood,-wood,edge,edge)
   const metal=gradient(c,wood,['#765134','#e9cc92','#725330','#ffe4ac','#806142','#e0bc82','#785331'])
   for(const [inset,color,width] of [[1,'#0d0c0be0',5],[3.5,'#f8dfaf52',1.1],[7.5,'#08090ca8',2.6],[7,metal,1.05],[10,'#b89b676e',.7]]) {
     c.strokeStyle=color;c.lineWidth=width
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
-  const gold=gradient(c,wood,['#e2c382','#fae4ae','#edd193','#fff0c4','#ebd090','#fbe6b2','#e0c180'])
+  const gold=gradient(c,wood,['#ebd08e','#ffecb8','#f4da9c','#fff5ce','#f2d898','#ffedb8','#e9ce8c'])
   const end=6*step,fine=innerWidth<970 && devicePixelRatio<1.6
-  for(const [d,color,width] of [[.75,'#1a0f07b8',fine?3.0:2.8],[0,gold,fine?2.25:2.05],[-.25,'#fffbe6a8',.8]]) {
+  for(const [d,color,width] of [[.55,'#160c05cc',fine?2.55:2.35],[0,gold,fine?2.0:1.85],[-.18,'#fffbe8c8',.72]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
