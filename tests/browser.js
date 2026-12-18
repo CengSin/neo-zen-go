@@ -20,7 +20,15 @@ try {
     const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')).history.at(-1))
     const fog=()=>page.locator('#vapor').evaluate(el=>{
       const {width:w,height:h}=el
-      const pixels=el.getContext('2d').getImageData(0,0,w,h).data
+      let pixels
+      const c=el.getContext('2d')
+      if(c) {
+        pixels=c.getImageData(0,0,w,h).data
+      } else {
+        const gl=el.getContext('webgl')
+        pixels=new Uint8Array(w*h*4)
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+      }
       let total=0,min=255,max=0
       for(let i=3;i<pixels.length;i+=4) {
         min=Math.min(min,pixels[i]);max=Math.max(max,pixels[i]);total+=pixels[i]
@@ -120,8 +128,14 @@ try {
     assert.equal(await page.locator('#room').evaluate(el=>el.inert),true)
     await page.keyboard.press('u')
     await page.waitForFunction(()=>{
-      const c=document.querySelector('#vapor').getContext('2d')
-      return !document.querySelector('#judgement').open && c.getImageData(200,110,1,1).data[3]===255
+      if(document.querySelector('#judgement').open) return false
+      const el=document.querySelector('#vapor')
+      const c=el.getContext('2d')
+      if(c) return c.getImageData(200,110,1,1).data[3]===255
+      const gl=el.getContext('webgl')
+      const px=new Uint8Array(4)
+      gl.readPixels(Math.min(200,el.width-1),Math.max(0,el.height-1-110),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)
+      return px[3]===255
     })
     await verdict.waitFor()
     assert.equal((await fog()).min,255)
@@ -172,7 +186,15 @@ try {
     await page.locator('#content').getByRole('button',{name:'关',exact:true}).click()
     await btn('close')
     await page.waitForTimeout(180)
-    const alpha=id=>page.locator('#'+id).evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data.some((n,i)=>i%4===3&&n>0))
+    const alpha=id=>page.locator('#'+id).evaluate(el=>{
+      const c=el.getContext('2d')
+      if(c) return c.getImageData(0,0,el.width,el.height).data.some((n,i)=>i%4===3&&n>0)
+      const gl=el.getContext('webgl')
+      const px=new Uint8Array(el.width*el.height*4)
+      gl.readPixels(0,0,el.width,el.height,gl.RGBA,gl.UNSIGNED_BYTE,px)
+      for(let i=3;i<px.length;i+=4) if(px[i]>0) return true
+      return false
+    })
     assert.equal(await alpha('back'),false)
     assert.equal(await alpha('lights'),false)
     await btn('menu');await label('缩放与特效')

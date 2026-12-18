@@ -39,7 +39,15 @@ try {
         else resolve()
       }))
       const el=document.getElementById('vapor')
-      const data=el.getContext('2d').getImageData(0,0,el.width,el.height).data
+      let data
+      const c=el.getContext('2d')
+      if(c) {
+        data=c.getImageData(0,0,el.width,el.height).data
+      } else {
+        const gl=el.getContext('webgl')
+        data=new Uint8Array(el.width*el.height*4)
+        gl.readPixels(0,0,el.width,el.height,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      }
       let maxFog=0
       for(let i=3;i<data.length;i+=4) maxFog=Math.max(maxFog,data[i])
       const {tier,field,audio,active,pool,paths}=diagnostics()
