@@ -859,13 +859,24 @@ const actions={learn:()=>openTutorial(openPanel,startPractice),camera:switchCame
     save()
   },
   mix:effects,mute:()=>{settings.mute=!settings.mute;preferencesChanged()},
-  demo:toggleDemo,close:()=>panel.close(),
+  demo:toggleDemo,close:dismissPanel,
   pass:()=>review||finished?tally():makeMove(PASS),
 }
 for(const [id,fn] of Object.entries(actions)) $(id).onclick=fn
+function dismissPanel() {
+  const back=$('returnToLesson')
+  if(back) back.click()
+  else panel.close()
+}
+panel.addEventListener('cancel',e=>{
+  if($('returnToLesson')) {
+    e.preventDefault()
+    dismissPanel()
+  }
+})
 panel.addEventListener('close',schedule)
 panel.addEventListener('click',e=>{const r=panel.getBoundingClientRect()
-  if(e.target===panel && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom))panel.close()})
+  if(e.target===panel && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom))dismissPanel()})
 function select(p) {
   if(p<0||replay!==null) return
   const s=current()
