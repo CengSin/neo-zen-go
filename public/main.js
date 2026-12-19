@@ -1,10 +1,10 @@
-import {showInvitation} from './share.js'
+import {showInvitation,showReport} from './share.js'
 import {invitationMessage} from './invitation.js'
 import {openTutorial} from './tutorial.js'
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
 import {evaluate,practiceAdvice} from './advisor.js'
-import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,historyZobristHashes,N,BLACK,WHITE,PASS,coord} from './go.js'
+import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,historyZobristHashes,KOMI,N,BLACK,WHITE,PASS,coord} from './go.js'
 import {chooseAiMove,TIERS,TIER_IDS,normalizeTier} from './ai.js'
 import {Scene} from './scene.js'
 import {frame,overheadScale} from './camera.js'
@@ -752,6 +752,17 @@ function tally() {
   $('detail').textContent=rulingDetail
   $('correct').textContent='校正死子'+(dead.size?'（'+dead.size+'）':'')
   $('correct').hidden=auto||Boolean(resigned)
+  const report=$('report')
+  report.hidden=auto||!finished||replay!==null||!['cpu','local'].includes(mode)
+  report.onclick=report.hidden?null:()=>{
+    if(!judgement.open) return
+    const kind=mode==='local'?'本地双人':practice?'新手人机练习':'人机对弈'
+    const player=mode==='cpu'?'我执'+color(humanColor):''
+    showReport(openPanel,{
+      board:current().board.slice(),dead:new Set(dead),kind,player,outcome,
+      detail:resigned?rulingDetail:'黑 '+total[BLACK]+' 目　白 '+total[WHITE]+' 目（含贴 '+KOMI+' 目）'
+    })
+  }
   $('again').textContent=auto?'返回原局':'再来一局'
   if(scene.intensity) {
     scene.setCover(1)
