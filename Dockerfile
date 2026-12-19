@@ -9,9 +9,9 @@ COPY public /srv
 WORKDIR /srv
 # Assign one immutable URL namespace to the module graph and its textures.
 RUN set -eu; \
-    version="$(sha256sum *.css *.js *.jpg *.webp *.ttf *.svg OFL.txt | sha256sum | cut -c1-16)"; \
+    version="$(sha256sum *.css *.js *.jpg *.png *.webp *.ttf *.svg OFL.txt | sha256sum | cut -c1-16)"; \
     mkdir -p "assets/$version"; \
-    mv *.css *.js *.jpg *.webp *.ttf *.svg OFL.txt "assets/$version/"; \
+    mv *.css *.js *.jpg *.png *.webp *.ttf *.svg OFL.txt "assets/$version/"; \
     sed -i "s|<head>|<head><base href=\"/assets/$version/\">|" index.html
 COPY Caddyfile /etc/caddy/Caddyfile
 RUN set -eu; \

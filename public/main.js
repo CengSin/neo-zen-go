@@ -1,3 +1,4 @@
+import {showInvitation} from './share.js'
 import {invitationMessage} from './invitation.js'
 import {openTutorial} from './tutorial.js'
 import {moveEvents,tension} from './events.js'
@@ -791,6 +792,7 @@ function help() {
 }
 function menu() {
   const items=[
+    ['邀请朋友','朋友圈海报',()=>showInvitation(openPanel)],
     ['缩放与特效',qualityNames[settings.quality]+' · '+(settings.flat?flatZoom:zoom).toFixed(1)+'× · '+tiers[settings.tier],effects],
     ['沉浸模式','',toggleView],
     ['对局信息','',info],
