@@ -1,4 +1,4 @@
-import {start,play,group,score,coord,N,BLACK,WHITE,KOMI} from './go.js'
+import {start,play,group,score,coord,N,BLACK,WHITE,KOMI,PASS,points,trappedStones,verdict} from './go.js'
 
 const key='neo-zen-tutorial-v1'
 const center=(N*N-1)/2
@@ -80,7 +80,53 @@ const lessons=[
     },
     hint:()=> '保留两个空点，堵住左边方框正上方的出口。',
     wrong:(_,p)=>pocket.includes(p)?'这里能下，但会填掉自己的空。把两个方框都留空。':'这里能下，但缺口还在。沿方框向外找出口。',
-    success:'缺口封住了！两个实心方块只接触黑棋，都算黑方的空。练习完成，退出教学可回到原局。'
+    success:'缺口封住了！两个实心方块只接触黑棋，都算黑方的空。下一步看看哪些点不能下。'
+  },
+  {
+    title:'禁入 · 四面被堵',
+    setup:diagram('.....','..O..','.O.O.','..O..','.....'),
+    target:()=>center,
+    instruction:()=> '试着在金圈下黑棋。四周的白棋还有别的气，能提走它们吗？',
+    hint:()=> '点正中央。先看白棋会不会被提走，再看黑棋有没有气。',
+    wrong:()=> '这里能下。请试试被四颗白子围住的中央。',
+    expectSuicide:true,
+    success:'落子被拒绝。白棋都还有气，黑棋却一口气也没有，这叫禁入。下一步换个局面再试。'
+  },
+  {
+    title:'禁入吗 · 先看能否提子',
+    setup:diagram('..X..','.XOX.','.O.O.','..O..','.....'),
+    target:()=>center,
+    instruction:()=> '上方白子只剩最后一口气。再点中央金圈，看看这次能不能下。',
+    hint:()=> '中央是上方白子唯一的气。提走它，原位就空出来了。',
+    wrong:()=> '这里没有堵住上方白子的最后一口气。请点中央。',
+    success:'可以下！先提走上方白子，虚圈就成了新黑子的气。下一步试试打劫。'
+  },
+  {
+    title:'打劫 · 不能重复全盘',
+    setup:diagram('.....','..OX.','.OX.X','..OX.','.....'),
+    opening:center+1,
+    reply:patch[1],
+    instruction:(s,blocked)=>s.move===1
+      ? blocked?'先在左上角金圈落黑子，换个地方走。':'白棋刚提走中央黑子。点中央金圈，试着马上提回右边的白子。'
+      : s.turn===WHITE?'点「白棋应手」，看白棋也在别处下一手。':'左上多了两颗子。点中央金圈，再试着提回白子。',
+    target:(s,blocked)=>blocked&&s.move===1?patch[0]:center,
+    hint:(s,blocked)=>blocked&&s.move===1?'点左上角，先让全盘发生变化。':'右边那颗白子只剩中央这一口气。点中央试提。',
+    wrong:()=> '这手没有走在本次练习的位置。请按金圈再试。',
+    success:'回提成功！局部形状相同，但全盘没有重复任何旧局面。下一步学停一手。'
+  },
+  {
+    title:'停一手 · 终局数子',
+    ending:true,
+    setup(board) {
+      // Two connected walls with four enclosed spaces on each side.
+      for(const p of points) {
+        const x=p%N,y=Math.floor(p/N)
+        if(y%3===0||x===0||x===N-1||x===5||x===6||x===7)
+          board[p]=x<(y<=6?7:6)?BLACK:WHITE
+      }
+    },
+    instruction:s=>s.passes?'黑棋停了一手，棋局还没结束。点「白棋也停」看结算。':'地界已定，没有值得抢的地方，也不用救棋时，可以选择不落子。请点「停一手」。',
+    hint:()=> '不用填自己的空。点下方「停一手」把回合交给对方。'
   }
 ]
 
@@ -91,7 +137,7 @@ function remember(count) {
   try { localStorage.setItem(key,String(count)) } catch {}
 }
 
-export function openTutorial(openPanel) {
+export function openTutorial(openPanel,startPractice) {
   try {
     const count=Number(localStorage.getItem(key))
     if(Number.isInteger(count)&&count>=0&&count<=lessons.length) completed=count
@@ -99,21 +145,43 @@ export function openTutorial(openPanel) {
   openPanel('新手教学')
   $('content').append($('lessonTemplate').content.cloneNode(true))
   $('leave').onclick=()=>$('panel').close()
+  $('practice').onclick=startPractice
   if(!completed) return begin(0)
   const done=completed===lessons.length
   $('lessonProgress').textContent='原局已暂停 · 已完成 '+completed+' / '+lessons.length+' 步'
-  $('instruction').textContent=done?'入门练习已完成。':'下一步 · '+lessons[completed].title
   $('practiceBoard').hidden=$('feedback').hidden=$('hint').hidden=true
-  $('advance').hidden=done
+  if(done) return graduation()
+  $('instruction').textContent='下一步 · '+lessons[completed].title
+  $('advance').hidden=false
   $('advance').textContent='继续学习'
   $('advance').onclick=()=>begin(completed)
   $('retry').textContent='从头学习'
   $('retry').onclick=()=>{remember(0);begin(0)}
 }
 
+function graduation() {
+  $('panelTitle').textContent='新手教学'
+  $('practiceBoard').hidden=$('feedback').hidden=true
+  $('retry').textContent='从头学习'
+  $('retry').onclick=()=>{remember(0);begin(0)}
+  $('instruction').textContent='入门完成！你已学会数气、提子、救棋、围空，也知道禁入、劫和停手计分了。可执黑先行，和入门电脑下一盘十三路棋。'
+  $('advance').hidden=true
+  $('practice').hidden=false
+  $('leave').textContent='返回原局'
+  $('leave').focus()
+}
+
 function begin(index) {
   const lesson=lessons[index], history=[start()]
   lesson.setup?.(history[0].board)
+  if(lesson.opening!==undefined) {
+    history[0].turn=WHITE
+    history.push(play(history[0],lesson.opening,history))
+  }
+  const firstBlackMove=history.at(-1).move+1
+  let blocked=false
+  $('practice').hidden=true
+  $('leave').textContent='退出教学'
   const air=lesson.count?group(history[0].board,center).air:null
   const counted=new Set()
   let suggestion
@@ -125,6 +193,9 @@ function begin(index) {
   advance.hidden=true
   retry.textContent='重试'
   retry.onclick=()=>begin(index)
+  board.classList.toggle('full',!!lesson.ending)
+  board.setAttribute('aria-label',lesson.ending?'十三路终局示例，左黑右白':'棋盘中央局部')
+  if(lesson.ending) return teachEnding(lesson,history,index)
   const cells=patch.map(p=>{
     const cell=document.createElement('button')
     cell.onclick=()=>choose(p)
@@ -133,7 +204,7 @@ function begin(index) {
   board.replaceChildren(...cells)
   function render(message,done=false) {
     const s=history.at(-1),waiting=s.turn===WHITE&&!done
-    $('instruction').textContent=done?'本步完成':lesson.instruction(s)
+    $('instruction').textContent=done?'本步完成':lesson.instruction(s,blocked)
     feedback.textContent=message
     hint.hidden=waiting||done
     const liberties=done&&lesson.showAir?group(s.board,center).air:counted
@@ -142,9 +213,10 @@ function begin(index) {
       const p=patch[i],stone=s.board[p]
       let style='',label=''
       if(liberties.has(p)) { style='liberty'; label='黑棋的气' }
-      else if(s.removed.includes(p)) { style='captured'; label='白子已提走' }
-      else if(!waiting&&!done&&p===(lesson.target?.(s)??suggestion)) {
+      else if(!waiting&&!done&&p===(lesson.target?.(s,blocked)??suggestion)) {
         style='marked'; label='提示位置'
+      } else if(s.removed.includes(p)) {
+        style='captured'; label=s.turn===BLACK?'黑子已提走':'白子已提走'
       } else if((done&&p===lesson.territory)||lesson.pocket?.includes(p)) {
         const enclosed=!owner||owner[p]===BLACK
         style=enclosed?'enclosed':'neutral'
@@ -169,11 +241,16 @@ function begin(index) {
     if(s.board[p]) return render('这里已有棋子，不能重复落子。'+(s.turn===WHITE?'请先看白棋应手。':'请换个空交叉点。'))
     if(s.turn===WHITE) return render('黑棋不能连下两颗。点「白棋应手」，等白棋下完再试。')
     const next=play(s,p,history)
+    if(next.ko) {
+      blocked=true
+      return render('立即回提会让全盘回到之前的样子，规则禁止重复任何旧局面。请先在别处交换。')
+    }
+    if(lesson.expectSuicide&&p===center&&next.error) return finish()
     if(next.error) return render(next.error+'，请换个空点。')
-    const accepted=lesson.accepts ? lesson.accepts(next) : lesson.target(s)===p
+    const accepted=lesson.accepts ? lesson.accepts(next) : lesson.target(s,blocked)===p
     if(!accepted) return render(lesson.wrong(s,p))
     history.push(next)
-    if(lesson.reply!==undefined&&next.move===1) {
+    if(lesson.reply!==undefined&&next.move===firstBlackMove) {
       render('黑棋已落子，不能接着再下。')
       advance.hidden=false
       advance.textContent='白棋应手'
@@ -182,7 +259,7 @@ function begin(index) {
         if(reply.error) return render(reply.error)
         history.push(reply)
         advance.hidden=true
-        render('每个交叉点只能放一颗棋子。请选择空点。')
+        render(blocked?'白棋已在左上应手，轮到黑棋。':'每个交叉点只能放一颗棋子。请选择空点。')
         cells[patch.indexOf(lesson.target(reply))].focus()
       }
       advance.focus()
@@ -207,7 +284,52 @@ function begin(index) {
       const next=play(s,p,history)
       return !next.error&&lesson.accepts(next)
     })
-    render(lesson.hint(s))
+    render(lesson.hint(s,blocked))
   }
   render('这是十三路棋盘的中央部分。')
+}
+
+function teachEnding(lesson,history,index) {
+  const board=$('practiceBoard'),feedback=$('feedback')
+  const hint=$('hint'),advance=$('advance')
+  const initial=history[0]
+  const squares=points.map(p=>{
+    const cell=document.createElement('div')
+    cell.className=['','black','white'][initial.board[p]]
+    return cell
+  })
+  board.replaceChildren(...squares)
+  const describe=message=>{
+    $('instruction').textContent=lesson.instruction(history.at(-1))
+    feedback.textContent=message
+  }
+  describe('左黑右白。正式对局中，若落子后只剩各方围住的一两点小空，每串棋都有两块独立的眼（整块都是它的气），系统会自动收官。')
+  hint.onclick=()=>describe(lesson.hint())
+  advance.hidden=false
+  advance.textContent='停一手'
+  advance.focus()
+  advance.onclick=()=>{
+    const next=play(history.at(-1),PASS,history)
+    history.push(next)
+    hint.hidden=true
+    if(next.passes===1) {
+      advance.textContent='白棋也停'
+      return describe('白棋仍能落子。只要有人落子，连续停手就从零重新算。')
+    }
+    const dead=trappedStones(history)
+    const {owner,total}=score(next.board,dead)
+    const line=color=>{
+      const stones=points.filter(p=>next.board[p]===color&&!dead.has(p)).length
+      const komi=color===WHITE?KOMI:0
+      return stones+' 子 + '+(total[color]-komi-stones)+' 空'+(komi?' + 贴 '+komi:'')+' = '+total[color]+' 目'
+    }
+    squares.forEach((cell,p)=>{
+      if(!next.board[p]) cell.className=owner[p]===BLACK?'enclosed':'whiteSpace'
+    })
+    feedback.textContent='双方连续停手。黑 '+line(BLACK)+'。白 '+line(WHITE)+'。'+verdict(total).result+'。'
+    $('instruction').textContent='方块是各自围住的空。系统先移除能安全提走、只剩一气且无法直接脱困的死子，再数子和空。本例无死子。复杂局面可用「校正死子」调整归属。'
+    remember(index+1)
+    advance.textContent='完成教学'
+    advance.onclick=graduation
+  }
 }

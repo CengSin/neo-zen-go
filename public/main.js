@@ -653,6 +653,14 @@ function openPanel(title,desc,items=[]) {
   }
   if(!panel.open) panel.showModal()
 }
+function startPractice() {
+  const begin=()=>reset(false,'cpu','novice',BLACK)
+  const saved=backup?.history||history
+  if(saved.length>1||saved[0].diagram||(backup?.finished??finished))
+    return openPanel('开始练习','开始十三路人机练习会替换原对局存档和进度。',[['取消，返回原局','',()=>{}],['确认开始练习','',begin,true]])
+  panel.close()
+  begin()
+}
 function newGame(diagram,kind,nextTier=settings.aiTier,nextColor=settings.humanColor) {
   const begin=()=>reset(diagram,kind,nextTier,nextColor)
   if(!(backup?.finished??finished) && (backup?.history||history).length>1)
@@ -809,7 +817,7 @@ function effects() {
       : buildRangeSlider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
   )
 }
-const actions={learn:()=>openTutorial(openPanel),camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
+const actions={learn:()=>openTutorial(openPanel,startPractice),camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
   influence:()=>{
     settings.field=!settings.field
     updateField();preferencesChanged()
