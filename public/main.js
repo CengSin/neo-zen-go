@@ -201,7 +201,7 @@ scene.setTier(settings.tier)
 scene.setQuality(settings.quality)
 let replay=null
 let history=[start()],mode='cpu',aiTier=settings.aiTier,humanColor=settings.humanColor,resigned=0,lowWinRateStreak=0
-let review=false,finished=false,auto=false,backup,analysis=false
+let practice=false,review=false,finished=false,auto=false,backup,analysis=false
 let dead=new Set(),zoom=1.3,flatZoom=1,task,toastTimer,immersed=false
 const current=()=>history.at(replay??-1), color=c=>c===BLACK?'黑':'白'
 const aiColor=()=>mode==='cpu'?3-humanColor:0
@@ -211,7 +211,7 @@ const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':
 const storage='neo-zen-local-v1'
 function save() {
   if(auto||replay!==null) return
-  try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
+  try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,practice,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
 }
 function restore() {
   try {
@@ -222,6 +222,7 @@ function restore() {
       history=saved.history;mode=saved.mode;finished=Boolean(saved.finished)
       aiTier=TIER_IDS.includes(saved.aiTier)?saved.aiTier:settings.aiTier
       humanColor=saved.humanColor===WHITE?WHITE:BLACK
+      practice=mode==='cpu'&&saved.practice===true
       resigned=saved.resigned===BLACK||saved.resigned===WHITE?saved.resigned:0
       lowWinRateStreak=Number.isInteger(saved.lowWinRateStreak)&&saved.lowWinRateStreak>0?saved.lowWinRateStreak:0
       dead=new Set(saved.dead);review=(saved.review||current().passes>=2)&&!finished&&!resigned
@@ -615,12 +616,13 @@ function undo() {
   draw()
   announceStatus('已悔棋，第 '+current().move+' 手，轮到'+color(current().turn)+'棋')
 }
-function reset(diagram,kind,nextTier=aiTier,nextColor=humanColor) {
+function reset(diagram,kind,config=settings) {
   cancelAi()
   cancelEffects()
   auto=false;backup=null;mode=kind
-  aiTier=normalizeTier(nextTier).id
-  humanColor=nextColor===WHITE?WHITE:BLACK
+  practice=config.practice===true
+  aiTier=normalizeTier(config.aiTier).id
+  humanColor=config.humanColor===WHITE?WHITE:BLACK
   resigned=0;lowWinRateStreak=0
   analysis=finished=review=false;dead.clear();history=[start(diagram)]
   draw();toast(modeName())
@@ -629,10 +631,10 @@ function toggleDemo() {
   cancelAi()
   cancelEffects()
   if(!auto) {
-    backup={history,mode,aiTier,humanColor,resigned,lowWinRateStreak,review,finished,dead,analysis}
-    history=[start(true)];dead=new Set();resigned=0;lowWinRateStreak=0;review=finished=analysis=false;auto=true
+    backup={history,mode,aiTier,humanColor,practice,resigned,lowWinRateStreak,review,finished,dead,analysis}
+    practice=false;history=[start(true)];dead=new Set();resigned=0;lowWinRateStreak=0;review=finished=analysis=false;auto=true
   } else {
-    ;({history,mode,aiTier,humanColor,resigned,lowWinRateStreak,review,finished,dead,analysis}=backup)
+    ;({history,mode,aiTier,humanColor,practice,resigned,lowWinRateStreak,review,finished,dead,analysis}=backup)
     auto=false;backup=null
   }
   draw()
@@ -654,15 +656,21 @@ function openPanel(title,desc,items=[]) {
   if(!panel.open) panel.showModal()
 }
 function startPractice() {
-  const begin=()=>reset(false,'cpu','novice',BLACK)
+  const begin=()=>reset(false,'cpu',{practice:true,aiTier:'novice',humanColor:BLACK})
   const saved=backup?.history||history
-  if(saved.length>1||saved[0].diagram||(backup?.finished??finished))
-    return openPanel('开始练习','开始十三路人机练习会替换原对局存档和进度。',[['取消，返回原局','',()=>{}],['确认开始练习','',begin,true]])
+  if(saved.length>1||saved[0].diagram||(backup?.finished??finished)) {
+    openPanel('开始练习','你将执黑先行，与入门电脑从十三路空盘开始。确认后，练习会替换原对局存档，原进度将无法恢复。',[
+      ['取消，返回原局','',()=>{}],
+      ['确认开始练习','',begin,true]
+    ])
+    $('content').querySelector('button').focus()
+    return
+  }
   panel.close()
   begin()
 }
-function newGame(diagram,kind,nextTier=settings.aiTier,nextColor=settings.humanColor) {
-  const begin=()=>reset(diagram,kind,nextTier,nextColor)
+function newGame(diagram,kind) {
+  const begin=()=>reset(diagram,kind)
   if(!(backup?.finished??finished) && (backup?.history||history).length>1)
     openPanel('开始新局','当前对局的进度会被替换。',[['继续原局','',()=>{}],['开始新局','',begin,true]])
   else begin()
@@ -679,9 +687,9 @@ function modes() {
     buildToggleGroup('执子选择',['执黑先行','执白后行'],i=>(i===0?BLACK:WHITE)===settings.humanColor,i=>{settings.humanColor=i===0?BLACK:WHITE;updateNotes()})
   )
   const items=[
-    ['人机对弈','空盘 · '+(settings.humanColor===BLACK?'执黑先行':'执白后行'),()=>newGame(false,'cpu',settings.aiTier,settings.humanColor),true],
+    ['人机对弈','空盘 · '+(settings.humanColor===BLACK?'执黑先行':'执白后行'),()=>newGame(false,'cpu'),true],
     ['本地双人','空盘 · 黑白轮流',()=>newGame(false,'local')],
-    ['人机续弈','第 84 手',()=>newGame(true,'cpu',settings.aiTier,settings.humanColor)],
+    ['人机续弈','第 84 手',()=>newGame(true,'cpu')],
     ['双人续弈','第 84 手',()=>newGame(true,'local')]]
   items.forEach(([label,note,fn,primary],idx)=>{
     const button=document.createElement('button')
@@ -745,7 +753,7 @@ function showReplay(index) {
   if(replay===null) tally()
 }
 for(const [id,fn] of Object.entries({
-  again:()=>auto?toggleDemo():reset(current().diagram,mode),
+  again:()=>auto?toggleDemo():reset(current().diagram,mode,practice?settings:{aiTier,humanColor}),
   playback:()=>showReplay(0),
   correct:()=>{review=true;finished=false;draw();setActiveCell(activeCell,{focus:true});hover(activeCell)},
   inspect:()=>{}
