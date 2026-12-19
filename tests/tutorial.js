@@ -1,3 +1,5 @@
+import {checkPosterQR} from './poster.js'
+import {createRequire} from 'node:module'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {start,play,coord,settled,PASS} from '../public/go.js'
@@ -32,6 +34,7 @@ try {
   for(const [width,height] of [[1280,720],[390,844],[844,390]]) {
     const touch=width<1000
     const page=await browser.newPage({viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'})
+    await page.addInitScript({path:createRequire(import.meta.url).resolve('jsqr')})
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     const press=selector=>touch?page.tap(selector):page.click(selector)
@@ -82,6 +85,7 @@ try {
       assert.ok((await page.innerText('#instruction')).trim())
     }
     await checkLayout()
+    assert.equal(await page.isVisible('#shareTutorial'),false)
     await reject('G7')
     await press('#hint')
     assert.ok(await page.locator('#practiceBoard .marked').evaluate(cell=>{
@@ -240,6 +244,23 @@ try {
       ['53','32','85','52','32','6.5','90.5','5.5'])
     await press('#advance')
     assert.deepEqual(await snapshot(),original)
+    const progress=()=>page.evaluate(()=>localStorage.getItem('neo-zen-tutorial-v1'))
+    const completed=await progress()
+    if(!touch) await page.route('**/tutorial-qr.png',route=>route.abort(),{times:1})
+    await press('#shareTutorial')
+    const url='https://neo-zen-go.vercel.app/?src=tutorial'
+    assert.equal(await page.inputValue('#share textarea[readonly]'),url)
+    assert.match(await page.inputValue('#share textarea:not([readonly])'),/^我学会了第一手围棋！.*数气、提子和围空/)
+    if(!touch) await page.getByText('重试生成海报').click()
+    const poster=page.locator('#share img')
+    await poster.waitFor()
+    assert.match(await poster.getAttribute('alt'),/我学会了第一手围棋/)
+    await checkPosterQR(poster,url)
+    if(!touch) await page.keyboard.press('Escape')
+    else await press(width>height?'#close':'#returnToLesson')
+    await page.waitForSelector('#practice')
+    assert.equal(await progress(),completed)
+    assert.deepEqual(await snapshot(),original)
     if(!touch) {
       await press('#practice')
       assert.deepEqual(await snapshot(),original)
@@ -252,6 +273,8 @@ try {
     }
     await press('#learn')
     assert.equal(await page.isVisible('#practice'),true)
+    assert.equal(await page.isVisible('#shareTutorial'),true)
+    assert.equal(await progress(),completed)
     await press('#practice')
     if(!touch) await press('#content button.primary')
     const practice=JSON.parse((await snapshot())[0])
@@ -315,6 +338,7 @@ try {
     assert.equal(restored.humanColor,1)
     await press('#learn')
     await press('#retry')
+    assert.equal(await page.isVisible('#shareTutorial'),false)
     assert.equal(await page.locator('#practiceBoard .black').count(),3)
     await page.keyboard.press('Escape')
     await page.waitForSelector('#panel',{state:'hidden'})

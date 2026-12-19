@@ -1,3 +1,4 @@
+import {checkPosterQR} from './poster.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
@@ -30,24 +31,7 @@ try {
     await click('保存图片')
     const data=await readFile(await (await download).path())
     assert.equal(await image.getAttribute('src'),'data:image/png;base64,'+data.toString('base64'))
-    for(const size of [1080,540]) {
-      const decoded=await image.evaluate(async(img,size)=>{
-        const canvas=document.createElement('canvas')
-        canvas.width=size
-        canvas.height=size*1.5
-        const ctx=canvas.getContext('2d')
-        ctx.drawImage(img,0,0,size,canvas.height)
-        if(size<img.naturalWidth) {
-          const jpeg=new Image()
-          jpeg.src=canvas.toDataURL('image/jpeg',.65)
-          await jpeg.decode()
-          ctx.drawImage(jpeg,0,0)
-        }
-        const pixels=ctx.getImageData(0,0,size,canvas.height)
-        return window.jsQR(pixels.data,size,canvas.height)?.data
-      },size)
-      assert.equal(decoded,url)
-    }
+    await checkPosterQR(image,url)
     const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText())
     await click('复制链接')
     assert.equal(await clipboard(),url)

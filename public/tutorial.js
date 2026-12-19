@@ -1,3 +1,4 @@
+import {showTutorialShare} from './share.js'
 import {start,play,group,score,coord,N,BLACK,WHITE,KOMI,PASS,points,trappedStones,verdict} from './go.js'
 
 const key='neo-zen-tutorial-v1'
@@ -146,6 +147,15 @@ export function openTutorial(openPanel,startPractice) {
   $('content').append($('lessonTemplate').content.cloneNode(true))
   $('leave').onclick=()=>$('panel').close()
   $('practice').onclick=startPractice
+  $('shareTutorial').onclick=()=>{
+    if(completed!==lessons.length) return
+    const lesson=$('lesson')
+    showTutorialShare(openPanel,()=>{
+      openPanel('新手教学')
+      $('content').append(lesson)
+      $('shareTutorial').focus()
+    })
+  }
   if(!completed) return begin(0)
   const done=completed===lessons.length
   $('lessonProgress').textContent='原局已暂停 · 已完成 '+completed+' / '+lessons.length+' 步'
@@ -166,6 +176,7 @@ function graduation() {
   $('retry').onclick=()=>{remember(0);begin(0)}
   $('instruction').textContent='入门完成！你已学会数气、提子、救棋、围空，也知道禁入、劫和停手计分了。可执黑先行，和入门电脑下一盘十三路棋。'
   $('advance').hidden=true
+  $('shareTutorial').hidden=false
   $('practice').hidden=false
   $('leave').textContent='返回原局'
   $('leave').focus()
@@ -180,6 +191,7 @@ function begin(index) {
   }
   const firstBlackMove=history.at(-1).move+1
   let blocked=false
+  $('shareTutorial').hidden=true
   $('practice').hidden=true
   $('leave').textContent='退出教学'
   const air=lesson.count?group(history[0].board,center).air:null
