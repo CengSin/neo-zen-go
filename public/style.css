@@ -307,3 +307,8 @@ nav svg,#pass svg {width:19px;height:19px}
  #practiceBoard {position:absolute;left:18px;top:42px;width:min(72dvh,260px)}
  #lesson #instruction,#lesson #feedback {min-height:0;line-height:1.5}
 }
+#practiceBoard.full {grid-template-columns:repeat(13,1fr)}
+#practiceBoard.full div {aspect-ratio:1;display:grid;place-items:center;background:linear-gradient(#624320,#624320) center/100% 1px no-repeat,linear-gradient(#624320,#624320) center/1px 100% no-repeat}
+#practiceBoard.full div:after {content:"";aspect-ratio:1}
+#practiceBoard.full :is(.black,.white):after {width:85%;border-radius:50%}
+#practiceBoard .whiteSpace:after {width:32%;background:white;box-shadow:0 0 0 1px #76552a}
