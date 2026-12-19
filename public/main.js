@@ -1,3 +1,4 @@
+import {invitationMessage} from './invitation.js'
 import {openTutorial} from './tutorial.js'
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
@@ -210,8 +211,9 @@ const aiTierName=t=>TIERS[normalizeTier(t).id].name
 const modeName=()=>auto?'自动演武':mode==='cpu'?'人机对弈 · '+aiTierName(aiTier)+' · 你执'+color(humanColor):'本地双人'
 const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
 const storage='neo-zen-local-v1'
+let welcoming=false
 function save() {
-  if(auto||replay!==null) return
+  if(auto||replay!==null||(welcoming && panel.open)) return
   try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,practice,suggestions:practice?suggestions:undefined,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
 }
 function restore() {
@@ -975,8 +977,28 @@ document.addEventListener('keydown',e=>{
 await scene.init(cue,settings.flat,compose)
 $('camera').disabled=false
 preferencesChanged()
-restore();draw()
-if(finished) tally()
+restore()
+const invitation=invitationMessage(location.search)
+if(invitation) {
+  welcoming=true
+  openPanel('欢迎来到云墨道场',invitation+'无需注册，随时可以开始。',[
+    ['新手教学','按自己的进度学习',actions.learn,true],
+    ['人机开局','十三路 · 执黑先行 · 入门电脑',startPractice]
+  ])
+  // A choice can immediately reopen the panel for lessons or confirmation.
+  function resume() {
+    if(panel.open) return
+    panel.removeEventListener('close',resume)
+    welcoming=false
+    if(finished) tally()
+  }
+  panel.addEventListener('close',resume)
+  const url=new URL(location.href)
+  url.searchParams.delete('src')
+  try { window.history.replaceState(window.history.state,'',url) } catch {}
+}
+draw()
+if(finished && !welcoming) tally()
 setInterval(()=>{
   if(!panel.open&&!document.hidden&&!finished&&!review) {
     const s=current();s.clocks[s.turn]++;updateClock()
