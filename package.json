@@ -11,9 +11,11 @@
     "test:views": "node tests/views.js",
     "test:tutorial": "node tests/tutorial.js",
     "test:invitation": "node tests/invitation.js",
+    "test:share": "node tests/share.js",
     "test:a11y": "node tests/a11y.js"
   },
   "devDependencies": {
+    "jsqr": "^1.4.0",
     "playwright": "^1.66.0"
   },
   "type": "module"
