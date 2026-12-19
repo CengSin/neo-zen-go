@@ -1,3 +1,4 @@
+import {openTutorial} from './tutorial.js'
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
 import {evaluate} from './advisor.js'
@@ -808,7 +809,7 @@ function effects() {
       : buildRangeSlider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
   )
 }
-const actions={camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
+const actions={learn:()=>openTutorial(openPanel),camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
   influence:()=>{
     settings.field=!settings.field
     updateField();preferencesChanged()

@@ -72,6 +72,7 @@
     </div>
     <div id="message" role="status"></div>
     <nav id="controls" class="glass" aria-label="对局操作">
+      <button id="learn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>新手教学</button>
       <button id="modes" aria-label="新局"><span>新局</span></button>
       <button id="undo" aria-label="悔棋"><span>悔棋</span></button>
       <button id="pass" aria-label="停一手"><span>停一手</span></button>
@@ -103,6 +104,19 @@
     <div class="choices"><button id="again"></button><button id="playback">复盘</button></div>
     <div class="choices secondary"><button id="inspect" autofocus>查看棋盘</button><button id="correct">校正死子</button></div>
   </dialog>
+  <template id="lessonTemplate">
+    <section id="lesson">
+      <div id="lessonProgress"></div>
+      <p id="instruction" aria-live="polite"></p>
+      <div id="practiceBoard" role="group" aria-label="棋盘中央局部"></div>
+      <p id="feedback" role="status"></p>
+      <div class="lessonActions">
+        <button id="hint">提示</button><button id="retry">重试</button>
+        <button id="advance" class="primary" hidden>下一步</button>
+        <button id="leave">退出教学</button>
+      </div>
+    </section>
+  </template>
   <dialog id="panel" class="glass" aria-labelledby="panelTitle"><button id="close" aria-label="关闭">×</button><h2 id="panelTitle"></h2><div id="content"></div></dialog>
 </main>
 <script type="module" src="main.js"></script>
