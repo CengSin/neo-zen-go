@@ -1,5 +1,4 @@
-import {checkPosterQR} from './poster.js'
-import {createRequire} from 'node:module'
+import {checkPosterQR,watchShareTraffic,observePosters,checkInvitationPoster} from './poster.js'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {start,play,coord,settled,PASS} from '../public/go.js'
@@ -34,8 +33,9 @@ try {
   for(const [width,height] of [[1280,720],[390,844],[844,390]]) {
     const touch=width<1000
     const page=await browser.newPage({viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'})
-    await page.addInitScript({path:createRequire(import.meta.url).resolve('jsqr')})
+    await observePosters(page)
     const errors=[]
+    watchShareTraffic(page,errors)
     page.on('pageerror',e=>errors.push(e.message))
     const press=selector=>touch?page.tap(selector):page.click(selector)
     const point=async name=>{
@@ -255,6 +255,8 @@ try {
     const poster=page.locator('#share img')
     await poster.waitFor()
     assert.match(await poster.getAttribute('alt'),/我学会了第一手围棋/)
+    await checkInvitationPoster(poster,['我学会了第一手围棋','我练过数气、提子和围空了'],
+      [[0,0],[0,1]],[[1,0]])
     await checkPosterQR(poster,url)
     if(!touch) await page.keyboard.press('Escape')
     else await press(width>height?'#close':'#returnToLesson')
