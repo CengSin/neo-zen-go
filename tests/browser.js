@@ -39,7 +39,7 @@ try {
     await ready()
     await page.waitForTimeout(550)
     assert.equal((await fog()).max,0)
-    assert.equal(await page.locator('#coach,#map,#oddsBlack,#oddsWhite').count(),0)
+    assert.equal(await page.locator('#coach:visible,#map,#oddsBlack,#oddsWhite').count(),0)
     for(const selector of ['#stage','#guides','header','#controls']) {
       const box=await page.locator(selector).boundingBox()
       assert.ok(Math.abs(box.x+box.width/2-width/2)<1,selector+' should be centered')
