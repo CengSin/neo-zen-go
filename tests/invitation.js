@@ -1,3 +1,4 @@
+import {watchShareTraffic} from './poster.js'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {invitationUrl} from '../public/invitation.js'
@@ -6,6 +7,7 @@ const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROM
 try {
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'})
   const errors=[]
+  watchShareTraffic(page,errors)
   page.on('pageerror',e=>errors.push(e.message))
   const base=process.env.URL||'http://127.0.0.1:8093'
   const game=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('neo-zen-local-v1')))
@@ -47,6 +49,15 @@ try {
   await choose('新手教学')
   await page.tap('#practiceBoard [aria-label^="G6 "]')
   await page.waitForSelector('#advance')
+  await page.tap('#leave')
+  await preserved()
+  await visit('invite','邀你')
+  await choose('新手教学')
+  assert.equal(await page.textContent('#advance'),'继续学习')
+  assert.match(await page.textContent('#instruction'),/黑先，白后/)
+  await page.tap('#advance')
+  await page.tap('#practiceBoard [aria-label^="G7 "]')
+  await page.waitForSelector('#practiceBoard .black')
   await page.tap('#leave')
   await preserved()
   await visit('report','十三路战报')

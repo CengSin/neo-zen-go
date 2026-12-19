@@ -12,6 +12,7 @@
     "test:tutorial": "node tests/tutorial.js",
     "test:invitation": "node tests/invitation.js",
     "test:share": "node tests/share.js",
+    "test:sharing": "npm run test:share && npm run test:tutorial && npm run test:report && npm run test:invitation",
     "test:report": "node tests/report.js",
     "test:a11y": "node tests/a11y.js"
   },

@@ -1,24 +1,15 @@
 import assert from 'node:assert/strict'
-import {createRequire} from 'node:module'
 import {chromium} from 'playwright'
 import {start,BLACK,WHITE} from '../public/go.js'
-import {checkPosterQR} from './poster.js'
+import {checkPosterQR,watchShareTraffic,observePosters} from './poster.js'
 
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
 try {
   const page=await browser.newPage({reducedMotion:'reduce',permissions:['clipboard-read','clipboard-write']})
   const errors=[]
+  watchShareTraffic(page,errors)
   page.on('pageerror',e=>errors.push(e.message))
-  await page.addInitScript({path:createRequire(import.meta.url).resolve('jsqr')})
-  await page.addInitScript(()=>{
-    const proto=CanvasRenderingContext2D.prototype
-    const draw=proto.fillText
-    window.labels=[]
-    proto.fillText=function(...args){
-      if(this.canvas.width===1080&&this.canvas.height===1620) window.labels.push(args[0])
-      return draw.apply(this,args)
-    }
-  })
+  await observePosters(page)
   const url=process.env.URL||'http://127.0.0.1:8093'
   const click=id=>page.click('#'+id)
   async function load(state,options={}) {
@@ -35,7 +26,7 @@ try {
     await click('report')
     await image.waitFor()
     const labels=await page.evaluate(()=>window.labels)
-    for(const text of ['我的十三路战报',player?kind+' · '+player:kind,outcome,detail])
+    for(const text of ['云 墨 道 场','扫码入道场','我的十三路战报',player?kind+' · '+player:kind,outcome,detail])
       assert.ok(labels.includes(text),JSON.stringify(labels))
     const caption=await page.locator('#share textarea').last().inputValue()
     assert.ok(caption.includes([kind,player,outcome].filter(Boolean).join('，')))
