@@ -17,6 +17,7 @@ try {
     await page.goto(process.env.URL||'http://127.0.0.1:8093')
     await page.waitForSelector('#camera:enabled')
     assert.equal(await page.locator('dialog:open').count(),0)
+    assert.equal(await page.isVisible('#coach'),false)
     if(!touch) {
       // Enter before the worker can reply to the opening move.
       await page.evaluate(()=>{
@@ -226,7 +227,21 @@ try {
     assert.equal(practice.history[0].board.length,169)
     assert.equal(practice.history[0].turn,1)
     assert.ok(practice.history[0].board.every(v=>!v))
+    const marked=page.locator('[role=gridcell][aria-label*="建议"]')
+    const opening=await marked.getAttribute('data-point')
+    assert.notEqual(opening,'84')
+    assert.ok(await page.textContent('#reason'))
+    await press('#suggestions')
+    assert.equal(await marked.count(),0)
+    assert.equal(await page.textContent('#reason'),'')
     await page.locator('[data-point="84"]').press('Enter')
+    await press('#suggestions')
+    await page.waitForFunction(()=>document.querySelector('#move').textContent==='2')
+    assert.equal(await marked.count(),1)
+    await press('#undo')
+    assert.equal(await marked.getAttribute('data-point'),opening)
+    await page.locator('[data-point="84"]').press('Enter')
+    assert.equal(await page.textContent('#reason'),'')
     await page.waitForFunction(()=>document.querySelector('#move').textContent==='2')
     const played=JSON.parse((await snapshot())[0])
     assert.equal(played.history[1].board[84],1)
@@ -234,6 +249,8 @@ try {
     await page.waitForSelector('#camera:enabled')
     const restored=JSON.parse((await snapshot())[0])
     assert.deepEqual(restored.history.map(s=>s.board),played.history.map(s=>s.board))
+    assert.equal(await marked.count(),1)
+    assert.equal(restored.history.at(-1).board[Number(await marked.getAttribute('data-point'))],0)
     assert.equal(restored.aiTier,'novice')
     assert.equal(restored.humanColor,1)
     await press('#learn')
@@ -241,21 +258,32 @@ try {
     assert.equal(await page.locator('#practiceBoard .black').count(),3)
     await page.keyboard.press('Escape')
     await page.waitForSelector('#panel',{state:'hidden'})
-    // Restore a completed practice without relying on when the computer chooses to pass.
+    // Resume after the computer passes, then let the player end the game.
     await page.evaluate(async()=>{
-      const {play,PASS}=await import('./go.js')
+      const {start,play,PASS,WHITE}=await import('./go.js')
       const key='neo-zen-local-v1',game=JSON.parse(localStorage.getItem(key))
-      for(let i=0;i<2;i++) game.history.push(play(game.history.at(-1),PASS,game.history))
-      game.finished=true
+      const s=start()
+      s.turn=WHITE
+      s.board=s.board.map((_,i)=>i%13<6?1:2)
+      for(const p of [14,15,16,40,41,42,21,22,23,47,48,49]) s.board[p]=0
+      game.history=[s,play(s,PASS,[s])]
       localStorage.setItem(key,JSON.stringify(game))
     })
     await page.reload()
+    await page.waitForSelector('#coach')
+    assert.equal(await marked.count(),0)
+    assert.match(await page.textContent('#reason'),/停.*计分/)
+    await press('#pass')
+    await page.waitForSelector('#again')
+    assert.equal(await page.isVisible('#coach'),false)
+    assert.equal(JSON.parse((await snapshot())[0]).history.at(-1).passes,2)
     if(touch) {
       await press('#inspect')
       await press('#modes')
       await press('#content button.primary')
     } else await press('#again')
     const ordinary=JSON.parse((await snapshot())[0])
+    assert.equal(await page.isVisible('#coach'),false)
     assert.equal(ordinary.mode,'cpu')
     assert.equal(ordinary.aiTier,'advanced')
     assert.equal(ordinary.humanColor,2)

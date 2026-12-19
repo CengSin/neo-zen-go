@@ -1,8 +1,8 @@
 import {pressure} from '../public/mist.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {start,play,PASS,chooseMove} from '../public/go.js'
-import {evaluate,advise} from '../public/advisor.js'
+import {start,play,PASS,chooseMove,legalPoints,groups} from '../public/go.js'
+import {evaluate,advise,practiceAdvice} from '../public/advisor.js'
 
 test('empty board, coordinate and simulated win rates without playing',()=>{
   const s=start(),base=evaluate(s)
@@ -49,4 +49,52 @@ test('Opening, lead and scarcity affect mist independently',()=>{
   assert.equal(pressure({...mid,rate:92},42,134),pressure({...mid,rate:8},42,134))
   assert.ok(pressure(mid,42,60)>even)
   assert.ok(pressure(evaluate(start(true)),84,135)>.6)
+})
+
+function suggestion(...history) {
+  const s=history.at(-1)
+  const before=structuredClone(history)
+  const tip=practiceAdvice(history,legalPoints(history),groups(s.board))
+  assert.deepEqual(history,before)
+  assert.ok(!play(s,tip.p,history).error)
+  return tip
+}
+
+test('practice suggests space, captures, escapes and closing a corner',()=>{
+  const s=start()
+  assert.equal(suggestion(s).p,42)
+  s.board[1]=1
+  s.board[0]=2
+  const capture=suggestion(s)
+  assert.equal(capture.p,13)
+  assert.match(capture.text,/提.*1/)
+  s.board[1]=2
+  s.board[0]=1
+  const rescue=suggestion(s)
+  assert.equal(rescue.p,13)
+  assert.match(rescue.text,/救.*2/)
+  s.board[0]=0
+  s.board[1]=s.board[26]=1
+  s.board[168]=2
+  const close=suggestion(s)
+  assert.equal(close.p,13)
+  assert.match(close.text,/围.*1/)
+})
+
+test('practice excludes suicide, occupied points and a recapture after a pass',()=>{
+  const s=start()
+  for(const p of [1,13,27]) s.board[p]=1
+  for(const p of [14,2,16,28]) s.board[p]=2
+  const t=play(s,15,[s])
+  assert.equal(suggestion(t).p,14)
+  assert.notEqual(suggestion(s,play(s,PASS,[s]),t).p,14)
+  assert.equal(play(t,0,[s,t]).error,'此处无气，禁入')
+})
+
+test('practice suggests passing when only enclosed spaces remain',()=>{
+  const s=start()
+  s.board=s.board.map((_,i)=>i%13<6?1:2)
+  for(const p of [14,15,16,40,41,42,21,22,23,47,48,49]) s.board[p]=0
+  assert.ok(legalPoints([s]).length)
+  assert.equal(suggestion(s).p,PASS)
 })

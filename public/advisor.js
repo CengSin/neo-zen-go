@@ -1,4 +1,4 @@
-import {N,BLACK,points,adjacent,coord,group,groups,play,score,KOMI} from './go.js'
+import {N,BLACK,points,adjacent,coord,group,groups,play,score,KOMI,emptyRegions,PASS} from './go.js'
 
 const sign=c=>c===BLACK?1:-1
 const side=c=>c===BLACK?'黑':'白'
@@ -93,4 +93,56 @@ export function advise(history,p,base,ending=false,dead=new Set()) {
   const [kind,text]=explain(s,next,p,base)
   const {rate}=evaluate(next)
   return {rate,title:'落点分析',label:coord(p)+' · '+kind,text,delta:(rate-base.rate)*sign(s.turn)}
+}
+
+// Rank only the legal points already computed for this turn. A large open
+// board may have just one boundary colour after the first few moves.
+export function practiceAdvice(history,legal,chains) {
+  const s=history.at(-1),{board,turn}=s
+  const open=new Set()
+  const regions=[...emptyRegions(board)]
+  const divided=regions.some(r=>r.color===1)&&regions.some(r=>r.color===2)
+  for(const {area,color} of regions)
+    if(!color||(!divided && area.size>32)) for(const p of area) open.add(p)
+
+  const occupied=points.filter(p=>board[p])
+  const urgent=new Set(chains.filter(g=>g.air.size===1).map(g=>[...g.air][0]))
+  let best=null,rank=-Infinity
+  function consider(p,value,text) {
+    if(value>rank) {
+      rank=value
+      best={p,text}
+    }
+  }
+  for(const p of legal) {
+    const friends=adjacent[p].filter(q=>board[q]===turn).length
+    const gap=friends>=2 || (friends && edge(p)===0)
+    if(urgent.has(p)||gap||adjacent[p].filter(q=>!board[q]).length<2) {
+      const next=play(s,p,history)
+      if(next.error) continue
+      const air=group(next.board,p).air.size
+      if(next.removed.length) {
+        consider(p,500+next.removed.length,'堵住最后一气，提掉对方 '+next.removed.length+' 子')
+        continue
+      }
+      if(air<2) continue
+      if(urgent.has(p)) {
+        consider(p,300+air,'救出只剩一气的棋，增至 '+air+' 气')
+        continue
+      }
+      if(gap && open.has(p)) {
+        // Closing a gap must actually leave a small pocket beside the move.
+        for(const {area,color} of emptyRegions(next.board))
+          if(color===turn && area.size<=16 && adjacent[p].some(q=>area.has(q)))
+            consider(p,100+area.size,'封住缺口，围出 '+area.size+' 个空点')
+      }
+    }
+    if(!open.has(p)) continue
+    const space=Math.min(16,...occupied.map(q=>distance(p,q)))
+    consider(p,space+(stars.has(p)?4:0)-Math.abs(edge(p)-3),
+      stars.has(p)?'占住角上的星位，向两边展开':'争取这片还没围住的空间')
+  }
+  return best??{p:PASS,text:s.passes
+    ? '对方已停，你也停一手就计分'
+    : '可停一手，双方连续停手就计分'}
 }
