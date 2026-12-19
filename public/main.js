@@ -1,7 +1,7 @@
 import {openTutorial} from './tutorial.js'
 import {moveEvents,tension} from './events.js'
 import {EffectsAudio} from './sound.js'
-import {evaluate} from './advisor.js'
+import {evaluate,practiceAdvice} from './advisor.js'
 import {start,play,group,groups,score,settled,moveOptions,trappedStones,verdict,historyZobristHashes,N,BLACK,WHITE,PASS,coord} from './go.js'
 import {chooseAiMove,TIERS,TIER_IDS,normalizeTier} from './ai.js'
 import {Scene} from './scene.js'
@@ -176,6 +176,7 @@ function updateGridLabels(s,options,playingBack) {
         else label+='，禁入'
       }
     }
+    if(p===scene.suggestion) label+='，建议落点'
     const cell=cells[p]
     if(cell.getAttribute('aria-label')!==label) cell.setAttribute('aria-label',label)
   }
@@ -201,7 +202,7 @@ scene.setTier(settings.tier)
 scene.setQuality(settings.quality)
 let replay=null
 let history=[start()],mode='cpu',aiTier=settings.aiTier,humanColor=settings.humanColor,resigned=0,lowWinRateStreak=0
-let practice=false,review=false,finished=false,auto=false,backup,analysis=false
+let suggestions=true,practice=false,review=false,finished=false,auto=false,backup,analysis=false
 let dead=new Set(),zoom=1.3,flatZoom=1,task,toastTimer,immersed=false
 const current=()=>history.at(replay??-1), color=c=>c===BLACK?'黑':'白'
 const aiColor=()=>mode==='cpu'?3-humanColor:0
@@ -211,7 +212,7 @@ const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':
 const storage='neo-zen-local-v1'
 function save() {
   if(auto||replay!==null) return
-  try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,practice,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
+  try { localStorage.setItem(storage,JSON.stringify({history,mode,aiTier,humanColor,practice,suggestions:practice?suggestions:undefined,resigned,lowWinRateStreak,finished,review,explicitDiagram:!!current().diagram,dead:[...dead]})) } catch {}
 }
 function restore() {
   try {
@@ -223,6 +224,7 @@ function restore() {
       aiTier=TIER_IDS.includes(saved.aiTier)?saved.aiTier:settings.aiTier
       humanColor=saved.humanColor===WHITE?WHITE:BLACK
       practice=mode==='cpu'&&saved.practice===true
+      suggestions=saved.suggestions!==false
       resigned=saved.resigned===BLACK||saved.resigned===WHITE?saved.resigned:0
       lowWinRateStreak=Number.isInteger(saved.lowWinRateStreak)&&saved.lowWinRateStreak>0?saved.lowWinRateStreak:0
       dead=new Set(saved.dead);review=(saved.review||current().passes>=2)&&!finished&&!resigned
@@ -335,6 +337,17 @@ function getMoveOptions() {
   cachedOptions={state:s,length:history.length,options}
   return options
 }
+function updateCoach(options,chains) {
+  const active=practice && !auto && !finished && !review && replay===null
+  const tip=active && suggestions && current().turn===humanColor
+    ? practiceAdvice(history,options.legal,chains) : null
+  $('coach').hidden=!active
+  $('suggestions').setAttribute('aria-pressed',String(suggestions))
+  $('suggestions').textContent=suggestions?'建议开':'建议关'
+  $('reason').textContent=tip?(tip.p===PASS?'':'金圈 '+coord(tip.p)+' · ')+tip.text:''
+  scene.suggestion=tip?.p??PASS
+  scene.dirty=true
+}
 function draw(impact=false) {
   const s=current(),playingBack=replay!==null
   $('controls').hidden=playingBack
@@ -361,6 +374,7 @@ function draw(impact=false) {
   const winnerSign=finished&&!playingBack?(resigned?(resigned===WHITE?1:-1):Math.sign(total[1]-total[2])):0
   scene.update(s,impact,ending||analysis,playingBack?new Set():dead,base,
     winnerSign,options?.legal,review&&!playingBack)
+  updateCoach(options,base.chains)
   updateGridLabels(s,options,playingBack)
   if(isBoardFocused()) {
     scene.setBoardFocus(true,activeCell)
@@ -583,6 +597,7 @@ function makeMove(p,computer=false) {
 }
 async function finish() {
   finished=true
+  updateCoach()
   cancelAi()
   clearTimeout(toastTimer)
   save()
@@ -621,6 +636,7 @@ function reset(diagram,kind,config=settings) {
   cancelEffects()
   auto=false;backup=null;mode=kind
   practice=config.practice===true
+  suggestions=true
   aiTier=normalizeTier(config.aiTier).id
   humanColor=config.humanColor===WHITE?WHITE:BLACK
   resigned=0;lowWinRateStreak=0
@@ -830,6 +846,13 @@ const actions={learn:()=>openTutorial(openPanel,startPractice),camera:switchCame
     settings.field=!settings.field
     updateField();preferencesChanged()
     if(settings.field) cue('field')
+  },
+  suggestions:()=>{
+    suggestions=!suggestions
+    const options=getMoveOptions()
+    updateCoach(options,scene.base.chains)
+    updateGridLabels(current(),options,false)
+    save()
   },
   mix:effects,mute:()=>{settings.mute=!settings.mute;preferencesChanged()},
   demo:toggleDemo,close:()=>panel.close(),

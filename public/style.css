@@ -312,3 +312,23 @@ nav svg,#pass svg {width:19px;height:19px}
 #practiceBoard.full div:after {content:"";aspect-ratio:1}
 #practiceBoard.full :is(.black,.white):after {width:85%;border-radius:50%}
 #practiceBoard .whiteSpace:after {width:32%;background:white;box-shadow:0 0 0 1px #76552a}
+
+#hud:has(#coach:not([hidden])) #match {display:none}
+#coach {position:absolute;top:1rem;left:1.5vw;width:min(15vw,12rem);padding:.25rem .5rem;border-radius:16px;font-size:.8125rem;line-height:1.5}
+#hud #suggestions {min-height:32px;padding:0 .625rem;border-radius:16px;color:#ddd}
+#suggestions[aria-pressed=true] {background:#dfbd7826;color:#ffe3a1}
+#reason:not(:empty) {display:block;margin:.25rem}
+@media(max-aspect-ratio:5/4) {
+ #coach {top:calc(max(2.6dvh,env(safe-area-inset-top)) + clamp(44px,7dvh,64px) + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:98%;display:flex;align-items:center;padding:0 .25rem;font-size:.75rem}
+ #suggestions {flex:none}
+ #hud:has(#coach:not([hidden])) #message {top:auto;bottom:10dvh}
+}
+@media(min-aspect-ratio:5/4) and (max-width:1040px) {
+ #coach {top:3.4rem;font-size:.75rem;padding:.125rem}
+}
+@media(min-width:760px) and (max-height:540px) and (min-aspect-ratio:5/4) {
+ #coach {top:.25rem}
+}
+@media(max-height:580px) and (max-aspect-ratio:5/4) {
+ #coach {top:auto;bottom:3.25rem}
+}

@@ -577,7 +577,8 @@ export class Scene {
     const marker=!this.cover && last!==null && last!==-1
     const reticlePoint=this.boardFocused&&!this.cover?(this.hover!==-1?this.hover:this.focusPoint):-1
     if(this.hasGuides) c.clearRect(0,0,1280,720)
-    this.hasGuides=marker||this.impact!==null||this.hover!==-1||this.boardFocused
+    const suggested=this.suggestion>=0&&!this.cover
+    this.hasGuides=suggested||marker||this.impact!==null||this.hover!==-1||this.boardFocused
     this.playfield.style.opacity=this.hasGuides?1:0
     if(!this.hasGuides) return
     const intensity=this.territory?0:this.intensity
@@ -598,6 +599,12 @@ export class Scene {
     if(marker && (this.impact===null||this.landed)) {
       const {center:{x,y},roundness}=this.positions[last]
       oval(c,x,y,4.5,4.5*roundness,null,board[last]===1?'#fff0b9':'#784c2b',1.3)
+    }
+    if(suggested) {
+      const {center:{x,y,scale},roundness}=this.positions[this.suggestion]
+      const r=16*scale
+      oval(c,x,y,r,r*roundness,'#f7ce6844','#3d280c',6)
+      oval(c,x,y,r,r*roundness,null,'#ffe394',3.5)
     }
     const p=this.hover
     if(p!==-1 && this.review) {
