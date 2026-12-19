@@ -10,6 +10,7 @@
     "test:late": "node tests/late.js",
     "test:views": "node tests/views.js",
     "test:tutorial": "node tests/tutorial.js",
+    "test:invitation": "node tests/invitation.js",
     "test:a11y": "node tests/a11y.js"
   },
   "devDependencies": {
