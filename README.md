@@ -33,7 +33,9 @@
 
 ## 开发与验证
 
-应用为静态文件。运行 npm start 可通过 Python 3 在本机 8093 端口预览。运行 npm ci 和 npx playwright install chromium --only-shell 安装测试工具。运行 npm test 检查规则，再在预览服务运行时执行 npm run e2e 测试浏览器交互。运行 npm run test:tutorial 验证教学进度、原局保护与手机触控。运行 npm run test:views 验证镜头过渡、中途反向、各屏幕点击定位和落子后的静音。运行 npm run test:effects 验证势场、劫争、提子与音效联动。运行 npm run test:late 可加载第 153 手并采样开关势场时的帧率、帧间隔与雾层上限。浏览器测试可设置 URL 指向部署地址，并可通过 TEST_HOST_IP 指定域名对应的内网地址，保留原有主机名和 HTTPS 证书校验。
+应用为静态文件。运行 npm start 可通过 Python 3 在本机 8093 端口预览。运行 npm ci 和 npx playwright install chromium --only-shell 安装测试工具。运行 npm test 检查规则，再在预览服务运行时执行 npm run e2e 测试浏览器交互。运行 npm run test:tutorial 验证教学进度、原局保护、练习建议、停手计分和复盘。运行 npm run test:views 验证镜头过渡、中途反向、各屏幕点击定位和落子后的静音。运行 npm run test:effects 验证势场、劫争、提子与音效联动。运行 npm run test:late 可加载第 153 手并采样开关势场时的帧率、帧间隔与雾层上限。浏览器测试可设置 URL 指向部署地址，并可通过 TEST_HOST_IP 指定域名对应的内网地址，保留原有主机名和 HTTPS 证书校验。
+
+教学测试使用 Chromium 桌面窗口和手机横竖屏触控模拟。空盘开局由入门电脑实际应答。为稳定复现提子和终局，测试在同一浏览器上下文中载入按规则逐手生成的棋谱。桌面和手机竖屏由玩家先停手，等待电脑停手。手机横屏从电脑已停手的局面继续。终局黑方占六列另加五点，共 83 目，白方占 86 点，贴 6.5 目后以 92.5 目胜出。
 
 生产容器使用 Caddy 监听 0.0.0.0 的 8080 端口。在本目录执行 devflow-publish neo-zen-go 8080 更新同一 Tailscale Serve 路由。
 
