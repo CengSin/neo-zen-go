@@ -64,13 +64,31 @@ input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;bo
 #room {
  background:linear-gradient(180deg,#060c10b0,#0a121778 34%,#09111594 78%,#04080bc9),url(mountains.webp) center/100% 100% no-repeat,#141d22;
 }
+/* Keep the pine silhouettes at the edges, with warm light through the valley. */
 #room.paper {
- background-image:linear-gradient(180deg,#faf4e6aa,#faf4e614 22%,#faf4e6ae 50%,#faf4e6dc 76%,#faf4e677),url(mountains.webp);
- background-color:#88a6a8;
- background-blend-mode:normal,screen;
+ --haze:linear-gradient(175deg,#fff7e4c7,#fffaed30 24%,#fff8e69c 48%,#fff9eadd 64%,#fffaed26 91%);
+ background-image:radial-gradient(ellipse at 18% 0,#fff8e6a6,transparent 44%),
+  var(--haze),url(mountains.webp);
+ background-size:cover,cover,100% 100%;
+ background-position:center;
+ background-color:#537d7d;
+ background-blend-mode:normal,normal,screen;
 }
-.paper #back {opacity:.25}
-.paper #match {color:#203c40;text-shadow:0 1px 3px #fff9}
+@media(orientation:portrait) {
+ #room.paper {
+  background-size:cover,cover,auto 100%;
+  background-position:center,center,85% center;
+  --haze:linear-gradient(#fff7e4b8,#fffbed42 22%,#fff9eac9 54%,#fff9ea87 86%,#fff9ea33)
+ }
+}
+@media(min-aspect-ratio:2/1) {
+ #room.paper {background-size:cover,cover,100% auto}
+}
+.paper #back {opacity:.16}
+.paper #match {
+ color:#203c40;text-shadow:none;background:#fffcf0cf;
+ padding:2px 9px;border-radius:16px
+}
 #room.paper {
  color-scheme:light;
  --accent:#155c52;
@@ -79,9 +97,9 @@ input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;bo
  --muted:#465c58
 }
 #room.paper #hud .glass,#room.paper #message,#room.paper #panel,#room.paper #show {
- background:linear-gradient(115deg,#fffdf5,transparent 55%,#edf2eb),#f6f3e8;
- border-color:#a9b9af;color:#243d3b;text-shadow:none;
- box-shadow:inset 0 1px 1px #fff,0 4px 14px #243d3b30
+ background:linear-gradient(115deg,#fffffa91,transparent 55%,#dcebe341),#fffbeded;
+ border-color:#809d915e;color:#243d3b;text-shadow:none;
+ box-shadow:inset 0 1px 1px #fff,0 2px 5px #243d3b14,0 6px 18px #243d3b12
 }
 .paper header :is(.counter,.stat,small) {color:#465c58}
 .paper header :is(strong,em,small b) {color:#203735;font-weight:600}
@@ -429,17 +447,20 @@ nav svg,#pass svg {width:19px;height:19px}
 .paper #hud svg,.paper #show svg {filter:none}
 .paper #hud :is(nav i,hr) {background:var(--line);box-shadow:none}
 .paper #dock i {border-color:var(--line)}
-.paper #bowls button:after {box-shadow:0 3px 6px #243d3b40}
-.paper #hud :is(#learn,#pass) {background:#efe5cd;color:#68441c;box-shadow:inset 0 0 0 1px #cbb893}
+.paper #bowls button:after {box-shadow:0 2px 4px #243d3b30}
+.paper #hud :is(#learn,#pass) {background:#f6ebd1;color:#68441c;box-shadow:inset 0 0 0 1px #cbb893bd}
 .paper #hud #suggestions {color:var(--accent)}
-.paper #hud button[aria-pressed=true] {
+#room.paper #hud button[aria-pressed=true] {
  color:var(--accent);background:var(--selected);box-shadow:inset 0 0 0 1px #629589
 }
-#room.paper #panel::backdrop {background:#203b393b}
-#room.paper #panel {box-shadow:inset 0 1px #fff,0 12px 38px #1b383b40}
+#room.paper #panel::backdrop {background:#28483f29}
+#room.paper #panel {background-color:#fffcf2;box-shadow:inset 0 1px #fff,0 10px 32px #1b383b2b}
 .paper #panel :is(h2,legend,label,#instruction) {color:#243d3b}
 .paper #panel :is(p,.quality-note,#close),.paper #content span {color:var(--muted);opacity:1}
 .paper #panel :is(#lessonProgress,#lessonSettings,#feedback) {color:var(--accent)}
+.paper #practiceBoard {box-shadow:inset 0 0 12px #68390942,0 3px 9px #44321724}
+.paper #reason {color:var(--muted)}
+#room.paper #message.error {color:#862f20;background:#fff1e4;border-color:#b6755d}
 .paper #panel input {accent-color:var(--accent)}
 .paper #panel :is(button:not(:where(#practiceBoard button,#close)),textarea) {
  background:#fffef8;border-color:var(--line);color:#28413f
@@ -456,7 +477,7 @@ nav svg,#pass svg {width:19px;height:19px}
 .paper #content input {margin-block:6px 2px}
 
 /* Keep the result legible over the board without darkening the whole scene. */
-#room.paper #judgement::backdrop {background:radial-gradient(ellipse,#fffcf2 15%,#f7f5eaf5 53%,#d4e3db96)}
+#room.paper #judgement::backdrop {background:radial-gradient(ellipse,#fffcf2 15%,#faf6eaf2 53%,#d4e3db80)}
 .paper #judgement {--ink:#194d45;--edge:#477868;color:#243d3b;text-shadow:none}
 .paper #judgement[data-glyph="输"] {--ink:#8c3022;--edge:#ae5941}
 .paper #judgement[data-glyph="和"] {--ink:#34535a;--edge:#557077}
@@ -465,9 +486,9 @@ nav svg,#pass svg {width:19px;height:19px}
 .paper #judgement :is(#detail,button) {color:#294641}
 .paper #judgement .choices:not(.secondary) button {border-color:#77998f;background:#d5e9e0cc}
 
-#room.paper :is(#panel,#hud,#judgement) button:enabled:hover:not(:where(#practiceBoard *,[aria-pressed=true])) {
+#room.paper :is(#panel,#hud,#judgement) button:enabled:is(:hover,:focus-visible):not(:where(#practiceBoard *,[aria-pressed=true])) {
  color:#103f38;background-color:#e4eee8
 }
 #room.paper :is(button,input,textarea):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 #room.paper #practiceBoard button:focus-visible {outline:3px solid #903720;outline-offset:-4px}
-#room.paper button:disabled {background:none;color:#677570;box-shadow:none;opacity:1;cursor:default}
+#room.paper button:disabled {background:none;color:#61726c;box-shadow:none;opacity:.72;cursor:default}

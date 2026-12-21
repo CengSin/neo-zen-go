@@ -314,8 +314,9 @@ cameraLabel()
 qualityLabel()
 layout()
 addEventListener('resize',()=>{layout();scene.dirty=true;scene.ritual?.resize();if(scene.mist)scene.mist.refresh=true})
-function toast(text,ms=1700) {
+function toast(text,ms=1700,{error=false}={}) {
   clearTimeout(toastTimer)
+  $('message').classList.toggle('error',error)
   $('message').textContent=text
   $('message').classList.toggle('visible',!!text)
   if(ms) toastTimer=setTimeout(status,ms)
@@ -583,7 +584,7 @@ function makeMove(p,computer=false) {
   if(next.error) {
     if(next.ko) cue('forbidden')
     announceAlert(coord(p)+' '+next.error)
-    return toast(next.error)
+    return toast(next.error,undefined,{error:true})
   }
   analysis=false
   history.push(next)
