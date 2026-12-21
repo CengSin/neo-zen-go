@@ -72,6 +72,37 @@ input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;bo
 .paper #back {opacity:.25}
 .paper #match {color:#203c40;text-shadow:0 1px 3px #fff9}
 #room.paper #hud .glass,#room.paper #message {background-color:#172629ed;border-color:#50615d}
+#room.paper #hud header.glass {
+ background:linear-gradient(115deg,#fffdf5,transparent 55%,#edf2eb),#f6f3e8;
+ border-color:#a9b9af;color:#243d3b;text-shadow:none;
+ box-shadow:inset 0 1px 1px #fff,0 4px 14px #243d3b30
+}
+.paper header :is(.counter,.stat,small) {color:#465c58}
+.paper header :is(strong,em,small b) {color:#203735;font-weight:600}
+.paper header i {background:#8fa69f;box-shadow:none}
+.paper header .bead {align-self:center;margin-top:0;box-shadow:inset 1px 1px 1px #fff4,0 2px 3px #23373440}
+.paper header .pearl {
+ background:radial-gradient(circle at 33% 25%,#fff 15%,#f5f5ee 45%,#bbcac8 90%);
+ box-shadow:inset 0 0 0 1px #687e7a,0 2px 3px #23373440
+}
+.paper header .active {position:relative}
+.paper header .active::before {
+ content:"";position:absolute;inset:-1px -7px;z-index:-1;border-radius:14px;
+ background:#d6e9df
+}
+.paper header .active em {color:#10584e}
+.paper header .active .bead {outline-color:#18695e}
+.paper header .thinking .bead {animation:none}
+.paper header .thinking em::after {
+ content:"思考中";margin-left:4px;font-size:.75em;color:#85441d;
+ animation:paper-thinking 1.6s ease-in-out infinite
+}
+@media(max-width:375px) {
+ .paper header.glass {gap:4px;padding-inline:7px}
+ .paper header .active::before {inset-inline:-4px}
+ .paper header .thinking em::after {content:"思考"}
+}
+@keyframes paper-thinking {50% {color:#4a3020}}
 #room.paper #judgement::backdrop {background:radial-gradient(ellipse at center,#071314ef 0%,#081517db 48%,#0a171980)}
 #room.paper #hud button:is(:hover,:focus-visible) {background-color:#ffffff20;color:#ffebc6}
 #content #backgroundTheme [aria-pressed=true] {background:#efdaac;color:#202e30;border-color:#ffe8bf}

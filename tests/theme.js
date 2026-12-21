@@ -45,6 +45,12 @@ try {
   }
   async function check(name) {
     await checkBoard(name==='清雅')
+    const light=await page.locator('#hud header').evaluate(header=>{
+      const style=getComputedStyle(header)
+      const [r,g,b]=style.backgroundColor.match(/\d+/g).map(Number)
+      return Math.min(r,g,b)>220 && style.textShadow==='none'
+    })
+    assert.equal(light,name==='清雅')
     assert.equal(await page.locator('#room.paper').count(),Number(name==='清雅'))
     assert.deepEqual(await page.locator('#backgroundTheme [aria-pressed=true]').allTextContents(),[name])
   }
