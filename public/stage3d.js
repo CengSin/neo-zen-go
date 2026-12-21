@@ -598,13 +598,12 @@ export class Stage3D {
     this.scene.add(this.emberLight)
   }
 
-  // Keep the ink materials intact so asynchronous texture upgrades and the
-  // perspective view always use their original maps and lighting.
+  // Keep ink maps separate so late texture upgrades cannot replace the maple.
   setPaper(paper) {
     if(this.paper===paper) return
     this.paper=paper
     if(paper&&!this.paperMaterials) {
-      const surface=(half,paint,top=-half)=>{
+      const surface=(half,paint,top=-half,lit=true)=>{
         const canvas=document.createElement('canvas')
         canvas.width=half*4
         canvas.height=(half-top)*2
@@ -613,6 +612,10 @@ export class Stage3D {
         paint(ctx)
         const map=new CanvasTexture(canvas)
         map.colorSpace=SRGBColorSpace
+        if(lit) return new MeshPhysicalMaterial({
+          map,emissiveMap:map,emissive:0xffffff,toneMapped:false,
+          roughness:.86,envMapIntensity:.14,specularIntensity:0,
+        })
         return new MeshBasicMaterial({map,toneMapped:false})
       }
       this.paperMaterials={
@@ -622,10 +625,11 @@ export class Stage3D {
         territory:surface(8,c=>{
           c.fillStyle='#65482e';c.fillRect(-8,-8,16,16)
           c.fillStyle='#fffdf4';c.fillRect(-6,-6,12,12)
-        }),
+        },-8,false),
       }
     }
     this._applyViewTuning(this.viewT)
+    this.woodBodyMat.color.setHex(paper?0xb88150:0x6e4e2e)
     this.whiteTerrPool.material=paper?this.paperMaterials.territory:this.whiteTerrMat
     this.boardTop.material=paper?this.paperMaterials.board:this.boardMat
     this.plinthMesh.material=paper?this.paperMaterials.slab:this.marbleMat
@@ -1027,7 +1031,18 @@ gl_FragColor=influenceColor;`)
     this.ambient.intensity=0.26*(1-0.68*e)
     this.hemi.intensity=1.15*(1-0.44*e)
     this.rimLight.intensity=0.55*(1-0.36*e)
-    this.keyLight.intensity=2.35+2.65*e
+    const daylight=this.paper?1-e:0
+    // Fade directional shading into the original unlit overhead textures.
+    if(this.paper) {
+      const {board,rail,slab}=this.paperMaterials
+      for(const surface of [board,rail,slab]) {
+        const diffuse=daylight*(surface===board?.36:.82)
+        surface.color.setScalar(diffuse)
+        surface.emissiveIntensity=1-diffuse
+      }
+    }
+    this.keyLight.intensity=2.35+2.65*e-.42*daylight
+    this.hemi.intensity+=.18*daylight
     const targetZ=KEY_POS[2]-320*e
     if(Math.abs(this.keyLight.position.z-targetZ)>0.01) {
       this.keyLight.position.set(KEY_POS[0],KEY_POS[1],targetZ)
@@ -1036,10 +1051,10 @@ gl_FragColor=influenceColor;`)
 
     // Keep overhead white stones dimensional and high-contrast without clipping flat under skylight glare.
     this.whiteMat.clearcoat=1.0*coatScale*(1-0.42*e)
-    this.whiteMat.clearcoatRoughness=0.08+0.12*e
+    this.whiteMat.clearcoatRoughness=0.08+0.12*e+.15*daylight
     this.whiteMat.roughness=0.16+0.10*e
     this.whiteMat.sheen=0.45*(1-0.55*e)
-    this.whiteMat.envMapIntensity=env*(1.05-0.55*e)
+    this.whiteMat.envMapIntensity=env*(1.05-0.55*e-.28*daylight)
     this.whiteMat.emissive.setHex(0xf6f2e8)
     this.whiteMat.emissiveIntensity=0.22*e
     this.blackMat.sheen=0.28*(1-0.75*e)
@@ -1050,7 +1065,7 @@ gl_FragColor=influenceColor;`)
     const extraShift=this.paper?1:5.5*e
     this.shadowPool.position.set(SHADOW_UX*extraShift,SHADOW_UY*extraShift,0)
     const baseOpacity=this._shadowsOn?0.76:0.92
-    this.shadowMat.opacity=this.paper?.62:Math.min(0.98,baseOpacity+0.08*e)
+    this.shadowMat.opacity=this.paper?.62+.10*daylight:Math.min(0.98,baseOpacity+0.08*e)
   }
 
   setEmber(opacity) {

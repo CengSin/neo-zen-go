@@ -30,6 +30,8 @@ try {
     const actual=await page.evaluate(()=>{
       const stage=document.querySelector('#stage3d').__stage3d
       if(stage&&document.querySelector('#stage').dataset.renderer==='webgl2') {
+        if((stage.woodBodyMat.color.getHex()!==0x6e4e2e)!==stage.paper)
+          throw new Error('Board edge does not match theme')
         return [stage.boardTop.material!==stage.boardMat,stage.plinthMesh.material!==stage.marbleMat,
           stage.surroundGroup.children.every(mesh=>mesh.material!==stage.metalMat)]
       }
@@ -42,7 +44,7 @@ try {
     assert.deepEqual(actual,[paper,paper,paper])
   }
   async function check(name) {
-    await checkBoard(name==='清雅'&&Boolean(await page.locator('#room.flat').count()))
+    await checkBoard(name==='清雅')
     assert.equal(await page.locator('#room.paper').count(),Number(name==='清雅'))
     assert.deepEqual(await page.locator('#backgroundTheme [aria-pressed=true]').allTextContents(),[name])
   }
@@ -71,8 +73,14 @@ try {
     await check(name)
     await page.click('#close')
     await page.click('#camera')
-    await checkBoard(false)
+    await page.waitForFunction(async()=> (await import('/main.js')).diagnostics().view===0)
+    await checkBoard(theme==='paper')
+    await page.click('#mix')
+    await choose(theme==='paper'?'水墨':'清雅')
+    await choose(name)
+    await page.click('#close')
     await page.click('#camera')
+    await page.waitForFunction(async()=> (await import('/main.js')).diagnostics().view===1)
     await checkBoard(theme==='paper')
     await page.click('#mix')
     assert.equal(await read(progress),'4')

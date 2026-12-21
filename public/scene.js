@@ -292,7 +292,7 @@ export class Scene {
     this.dirty=true
   }
   syncTheme() {
-    const paper=this.theme==='paper'&&this.view.t===1
+    const paper=this.theme==='paper'
     if(this.use3D) this.stage3d.setPaper(paper)
     else this.table.setPaper(paper)
   }
