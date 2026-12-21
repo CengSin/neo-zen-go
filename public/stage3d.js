@@ -36,7 +36,7 @@ import {
   WebGLRenderer,
 } from '/vendor/three.module.js'
 import {N,points} from './go.js'
-import {maple,slate,rail} from './table.js'
+import {maple,slate,rail,stoneFace} from './table.js'
 import {step,wood,frame,slab} from './camera.js'
 
 const WIDTH=1280, HEIGHT=720
@@ -446,6 +446,16 @@ function createPlinthGeometry() {
     const x=pos.getX(i), y=pos.getY(i)
     uv.setXY(i,(x+slab)/(2*slab),1-(y+slab)/(2*slab))
   }
+  // ExtrudeGeometry groups the caps and walls separately. Keep the original
+  // planar UVs for ink and unwrap the walls on a second channel for paper.
+  const side=uv.clone()
+  const normal=geo.attributes.normal
+  for(let i=0;i<pos.count;i++) {
+    const alongX=Math.abs(normal.getY(i))>Math.abs(normal.getX(i))
+    const u=alongX?pos.getX(i):pos.getY(i)
+    side.setXY(i,.5+u/(2*slab),(pos.getZ(i)+144)/96)
+  }
+  geo.setAttribute('uv1',side)
   uv.needsUpdate=true
   geo.computeVertexNormals()
   return geo
@@ -603,15 +613,16 @@ export class Stage3D {
     if(this.paper===paper) return
     this.paper=paper
     if(paper&&!this.paperMaterials) {
-      const surface=(half,paint,top=-half,lit=true)=>{
+      const surface=(half,paint,top=-half,lit=true,bottom=half)=>{
         const canvas=document.createElement('canvas')
         canvas.width=half*4
-        canvas.height=(half-top)*2
+        canvas.height=(bottom-top)*2
         const ctx=canvas.getContext('2d')
         ctx.setTransform(2,0,0,2,half*2,-top*2)
         paint(ctx)
         const map=new CanvasTexture(canvas)
         map.colorSpace=SRGBColorSpace
+        if(lit) map.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
         if(lit) return new MeshPhysicalMaterial({
           map,emissiveMap:map,emissive:0xffffff,toneMapped:false,
           roughness:.86,envMapIntensity:.14,specularIntensity:0,
@@ -620,19 +631,21 @@ export class Stage3D {
       }
       this.paperMaterials={
         board:surface(wood,maple),
-        slab:surface(slab,c=>slate(c,null,true)),
+        slab:surface(slab,c=>slate(c,this.slateImg,true)),
+        side:surface(slab,c=>stoneFace(c,this.slateImg),0,true,96),
         rail:surface(frame,c=>rail(c,true),wood),
         territory:surface(8,c=>{
           c.fillStyle='#65482e';c.fillRect(-8,-8,16,16)
           c.fillStyle='#fffdf4';c.fillRect(-6,-6,12,12)
         },-8,false),
       }
+      this.paperMaterials.side.map.channel=1
     }
     this._applyViewTuning(this.viewT)
     this.woodBodyMat.color.setHex(paper?0xb88150:0x6e4e2e)
     this.whiteTerrPool.material=paper?this.paperMaterials.territory:this.whiteTerrMat
     this.boardTop.material=paper?this.paperMaterials.board:this.boardMat
-    this.plinthMesh.material=paper?this.paperMaterials.slab:this.marbleMat
+    this.plinthMesh.material=paper?[this.paperMaterials.slab,this.paperMaterials.side]:this.marbleMat
     for(const rail of this.surroundGroup.children) rail.material=paper?this.paperMaterials.rail:this.metalMat
   }
 
@@ -908,6 +921,7 @@ gl_FragColor=influenceColor;`)
 
   // Progressive async texture upgrades (never blocks scene.init()).
   upgradeTextures(ebony,slateImg) {
+    this.slateImg=slateImg
     let pendingEbony=false,pendingSlate=false,raf=0
     const flush=()=>{
       raf=0
@@ -919,7 +933,16 @@ gl_FragColor=influenceColor;`)
       }
       if(pendingSlate) {
         pendingSlate=false
-        if(slateImg?.naturalWidth) {upgradeMarbleWithSlate(this.marbleTex,slateImg);updated=true}
+        if(slateImg?.naturalWidth) {
+          upgradeMarbleWithSlate(this.marbleTex,slateImg)
+          if(this.paperMaterials) {
+            const {slab,side}=this.paperMaterials
+            slate(slab.map.image.getContext('2d'),slateImg,true)
+            stoneFace(side.map.image.getContext('2d'),slateImg)
+            slab.map.needsUpdate=side.map.needsUpdate=true
+          }
+          updated=true
+        }
       }
       if(updated) this.render()
     }
@@ -1034,9 +1057,9 @@ gl_FragColor=influenceColor;`)
     const daylight=this.paper?1-e:0
     // Fade directional shading into the original unlit overhead textures.
     if(this.paper) {
-      const {board,rail,slab}=this.paperMaterials
-      for(const surface of [board,rail,slab]) {
-        const diffuse=daylight*(surface===board?.36:.82)
+      const {board,rail,slab,side}=this.paperMaterials
+      for(const surface of [board,rail,slab,side]) {
+        const diffuse=daylight*(surface===board?.36:surface===side?.55:.82)
         surface.color.setScalar(diffuse)
         surface.emissiveIntensity=1-diffuse
       }
