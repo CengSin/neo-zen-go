@@ -92,6 +92,18 @@ try {
       const ring=getComputedStyle(cell,'::after')
       return ring.content!=='none' && parseFloat(ring.borderWidth)>0
     }))
+    const hinted=await position(),feedback=await page.textContent('#feedback')
+    for(const theme of ['清雅','水墨']) {
+      await press('#lessonSettings')
+      await page.getByRole('button',{name:theme,exact:true}).click()
+      assert.equal(await page.locator('#room.paper').count(),Number(theme==='清雅'))
+      if(touch) await press('#close')
+      else await page.keyboard.press('Escape')
+      await checkLayout()
+      assert.deepEqual(await position(),hinted)
+      assert.equal(await page.textContent('#feedback'),feedback)
+      assert.deepEqual(await snapshot(),before)
+    }
     await reject('G8')
     await point('G6')
     assert.equal(await page.locator('.enclosed[aria-label^="G7 "]').count(),1)

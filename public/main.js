@@ -109,7 +109,7 @@ function buildRangeSlider(name,min,max,step,value,unit,change) {
 for(const id in paths) if($(id)) icon(id)
 icon('show','view')
 for(const b of document.querySelectorAll('button[aria-label]')) b.title=b.ariaLabel
-setButtonLabel($('mix'),'设置','设置：音效与动效')
+setButtonLabel($('mix'),'设置','设置：背景主题、音效与动效')
 
 const field=$('playfield'),panel=$('panel'),scene=new Scene($('pieces'),field)
 const judgement=$('judgement'), room=$('room')
@@ -861,7 +861,28 @@ function effects() {
       : buildRangeSlider('视角缩放',1,innerWidth/innerHeight<=1.25?1.3:1.65,.05,zoom,'×',v=>{zoom=v;layout()})
   )
 }
-const actions={learn:()=>openTutorial(openPanel,startPractice),camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
+function learn() {
+  openTutorial(openPanel,startPractice)
+  $('lessonSettings').onclick=()=>{
+    const lesson=$('lesson'),title=$('panelTitle').textContent
+    effects()
+    // Keep the live lesson and its event handlers while settings occupy the panel.
+    lesson.hidden=true
+    const back=document.createElement('button')
+    back.id='returnToLesson'
+    back.textContent='返回教学'
+    back.onclick=()=>{
+      openPanel(title)
+      lesson.hidden=false
+      $('content').append(lesson)
+      $('lessonSettings').focus()
+    }
+    $('content').append(back,lesson)
+    panel.scrollTop=0
+    $('backgroundTheme').querySelector('[aria-pressed=true]').focus()
+  }
+}
+const actions={learn,camera:switchCamera,quality:cycleQuality,menu,modes,undo,blackBowl:info,whiteBowl:info,show:toggleView,
   influence:()=>{
     settings.field=!settings.field
     updateField();preferencesChanged()

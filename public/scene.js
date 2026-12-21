@@ -150,7 +150,7 @@ function inspect(c,state,p,positions) {
   }
   for(const a of air) {
     const {x,y,slope}=positions[a]
-    oval(c,x,y,4.3,4.3*slope,air.size===1?'#ffb285':jade,'#0e231d',1.1)
+    oval(c,x,y,5.5,5.5*slope,air.size===1?'#ffb285':jade,'#0e231d',2)
   }
 }
 
@@ -578,7 +578,8 @@ export class Scene {
     const reticlePoint=this.boardFocused&&!this.cover?(this.hover!==-1?this.hover:this.focusPoint):-1
     if(this.hasGuides) c.clearRect(0,0,1280,720)
     const suggested=this.suggestion>=0&&!this.cover
-    this.hasGuides=suggested||marker||this.impact!==null||this.hover!==-1||this.boardFocused
+    const marked=this.review&&this.dead.size>0&&!this.cover
+    this.hasGuides=marked||suggested||marker||this.impact!==null||this.hover!==-1||this.boardFocused
     this.playfield.style.opacity=this.hasGuides?1:0
     if(!this.hasGuides) return
     const intensity=this.territory?0:this.intensity
@@ -598,7 +599,20 @@ export class Scene {
     }
     if(marker && (this.impact===null||this.landed)) {
       const {center:{x,y},roundness}=this.positions[last]
-      oval(c,x,y,4.5,4.5*roundness,null,board[last]===1?'#fff0b9':'#784c2b',1.3)
+      oval(c,x,y,5.5,5.5*roundness,null,board[last]===1?'#fff0b9':'#59351c',2.4)
+    }
+    if(marked) for(const point of this.dead) {
+      const {center:{x,y,scale},roundness}=this.positions[point]
+      const r=10*scale
+      c.save()
+      c.translate(x,y)
+      c.scale(1,roundness)
+      c.beginPath()
+      c.moveTo(-r,-r);c.lineTo(r,r)
+      c.moveTo(-r,r);c.lineTo(r,-r)
+      c.strokeStyle='#fff0cc';c.lineWidth=6;c.stroke()
+      c.strokeStyle='#952e1d';c.lineWidth=3.5;c.stroke()
+      c.restore()
     }
     if(suggested) {
       const {center:{x,y,scale},roundness}=this.positions[this.suggestion]
@@ -632,7 +646,8 @@ export class Scene {
           g.save();g.translate(32-x,28-y);this.drawStone(g,p,this.state.turn);g.restore()
           c.save();c.globalAlpha=.51;c.drawImage(g.canvas,x-32,y-28,64,56);c.restore()
         }
-        oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#efa785':jade,1.45)
+        oval(c,x,y,21*scale,21*slope*scale,null,'#101b1b',4.5)
+        oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#ff986f':jade,2.4)
       }
     } else if(p!==-1 && this.territory && board[p]) {
       inspect(c,this.state,p,this.positions)
