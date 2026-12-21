@@ -203,6 +203,7 @@ try {
 } catch {}
 function applyTheme() {
   room.classList.toggle('paper',settings.theme==='paper')
+  scene.setTheme(settings.theme)
 }
 applyTheme()
 const audio=new EffectsAudio(settings)

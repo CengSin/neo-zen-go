@@ -36,6 +36,7 @@ import {
   WebGLRenderer,
 } from '/vendor/three.module.js'
 import {N,points} from './go.js'
+import {maple,slate,rail} from './table.js'
 import {step,wood,frame,slab} from './camera.js'
 
 const WIDTH=1280, HEIGHT=720
@@ -490,6 +491,7 @@ export class Stage3D {
     this.contextLost=false
     this.quality=['high','standard','eco'].includes(opts.quality)?opts.quality:'high'
     this.viewT=0
+    this.paper=false
     this.emberEnabled=true
     this.emberLevel=0
 
@@ -594,6 +596,40 @@ export class Stage3D {
     this.emberLight.position.set(0,-frame*.82,-34)
     this.emberLight.visible=false
     this.scene.add(this.emberLight)
+  }
+
+  // Keep the ink materials intact so asynchronous texture upgrades and the
+  // perspective view always use their original maps and lighting.
+  setPaper(paper) {
+    if(this.paper===paper) return
+    this.paper=paper
+    if(paper&&!this.paperMaterials) {
+      const surface=(half,paint,top=-half)=>{
+        const canvas=document.createElement('canvas')
+        canvas.width=half*4
+        canvas.height=(half-top)*2
+        const ctx=canvas.getContext('2d')
+        ctx.setTransform(2,0,0,2,half*2,-top*2)
+        paint(ctx)
+        const map=new CanvasTexture(canvas)
+        map.colorSpace=SRGBColorSpace
+        return new MeshBasicMaterial({map,toneMapped:false})
+      }
+      this.paperMaterials={
+        board:surface(wood,maple),
+        slab:surface(slab,c=>slate(c,null,true)),
+        rail:surface(frame,c=>rail(c,true),wood),
+        territory:surface(8,c=>{
+          c.fillStyle='#65482e';c.fillRect(-8,-8,16,16)
+          c.fillStyle='#fffdf4';c.fillRect(-6,-6,12,12)
+        }),
+      }
+    }
+    this._applyViewTuning(this.viewT)
+    this.whiteTerrPool.material=paper?this.paperMaterials.territory:this.whiteTerrMat
+    this.boardTop.material=paper?this.paperMaterials.board:this.boardMat
+    this.plinthMesh.material=paper?this.paperMaterials.slab:this.marbleMat
+    for(const rail of this.surroundGroup.children) rail.material=paper?this.paperMaterials.rail:this.metalMat
   }
 
   _buildBoard() {
@@ -850,6 +886,7 @@ gl_FragColor=influenceColor;`)
     }
     this.blackTerrPool=makeMarkerPool(0x0a0f14)
     this.whiteTerrPool=makeMarkerPool(0xf5efe0)
+    this.whiteTerrMat=this.whiteTerrPool.material
   }
 
   _buildEnvAsync() {
@@ -1010,10 +1047,10 @@ gl_FragColor=influenceColor;`)
     this.blackMat.clearcoat=0.52*coatScale*(1-0.68*e)
 
     // Project directional contact shadows further along keyLight vector overhead.
-    const extraShift=5.5*e
+    const extraShift=this.paper?1:5.5*e
     this.shadowPool.position.set(SHADOW_UX*extraShift,SHADOW_UY*extraShift,0)
     const baseOpacity=this._shadowsOn?0.76:0.92
-    this.shadowMat.opacity=Math.min(0.98,baseOpacity+0.08*e)
+    this.shadowMat.opacity=this.paper?.62:Math.min(0.98,baseOpacity+0.08*e)
   }
 
   setEmber(opacity) {
@@ -1218,6 +1255,10 @@ gl_FragColor=influenceColor;`)
     if(this.influenceTex) this.influenceTex.dispose()
     if(this.influenceMat) this.influenceMat.dispose()
     if(this.influenceMesh?.geometry) this.influenceMesh.geometry.dispose()
+    for(const mat of Object.values(this.paperMaterials??{})) {
+      mat.map?.dispose()
+      mat.dispose()
+    }
     this.renderer.dispose()
   }
 }

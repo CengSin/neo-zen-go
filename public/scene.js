@@ -284,6 +284,18 @@ export class Scene {
   }
   get motion() {return !this.reducedMotion.matches}
   get positions() {return this.view.grid}
+  setTheme(theme) {
+    this.theme=theme
+    if(!this.table) return
+    this.syncTheme()
+    if(this.state) this.paint()
+    this.dirty=true
+  }
+  syncTheme() {
+    const paper=this.theme==='paper'&&this.view.t===1
+    if(this.use3D) this.stage3d.setPaper(paper)
+    else this.table.setPaper(paper)
+  }
   setView(flat) {
     this.target=Number(flat)
     this.hover=-1
@@ -300,6 +312,7 @@ export class Scene {
     const t=(1-Math.cos(Math.PI*this.phase))/2
     const moving=this.phase!==this.target
     this.view=t===1?overhead:t===0?side:camera(t)
+    this.syncTheme()
     if(!this.use3D) this.table.position(this.view)
     this.layout(t)
     this.ritual.setView(this.positions)
@@ -326,6 +339,7 @@ export class Scene {
     this.use3D=false
     this.stageEl?.classList.remove('webgl3d')
     if(this.stageEl) this.stageEl.dataset.renderer='canvas'
+    if(this.theme) this.syncTheme()
     this.table?.paintSurfaces(slateImg,ebony)
     this.table?.position(this.view)
     this._init2DStones()
@@ -342,6 +356,7 @@ export class Scene {
     this.use3D=true
     this.stageEl?.classList.add('webgl3d')
     if(this.stageEl) this.stageEl.dataset.renderer='webgl2'
+    if(this.theme) this.syncTheme()
     this.stage3d.setQuality(this.quality)
     this.stage3d.syncCamera(this.view)
     this._syncStageInfluence()
@@ -549,6 +564,7 @@ export class Scene {
     }
     const c=this.stones
     c.clearRect(0,0,1280,720)
+    c.globalAlpha=this.table.paper?.72:1
     for(const p of points) if(board[p]&&!this.dead.has(p)) {
       const col=p%N, row=Math.floor(p/N)
       let cluster=0
@@ -558,6 +574,7 @@ export class Scene {
       if(row<N-1&&board[p+N]&&!this.dead.has(p+N)) cluster++
       shadow(c,this.positions[p],cluster,this.view.t)
     }
+    c.globalAlpha=1
     for(const p of points) if(board[p] && (this.impact===null||p!==last||this.landed)) {
       c.globalAlpha=this.dead.has(p)?.28:1
       this.drawStone(c,p,board[p]);c.globalAlpha=1
@@ -567,7 +584,7 @@ export class Scene {
       for(const p of points) if(owner[p] && (!board[p]||this.dead.has(p))) {
         const {x,y,slope}=this.positions[p],h=slope*4
         c.fillStyle=owner[p]===1?'#06090c':'#f5efe0'
-        c.strokeStyle='#cab791';c.lineWidth=.8
+        c.strokeStyle=this.table.paper?'#65482e':'#cab791';c.lineWidth=this.table.paper?1.5:.8
         c.fillRect(x-4,y-h,8,2*h);c.strokeRect(x-4,y-h,8,2*h)
       }
     }
