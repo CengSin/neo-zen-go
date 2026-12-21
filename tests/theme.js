@@ -26,7 +26,23 @@ try {
   }
   let page=await open()
   const read=key=>page.evaluate(key=>localStorage.getItem(key),key)
+  async function checkBoard(paper) {
+    const actual=await page.evaluate(()=>{
+      const stage=document.querySelector('#stage3d').__stage3d
+      if(stage&&document.querySelector('#stage').dataset.renderer==='webgl2') {
+        return [stage.boardTop.material!==stage.boardMat,stage.plinthMesh.material!==stage.marbleMat,
+          stage.surroundGroup.children.every(mesh=>mesh.material!==stage.metalMat)]
+      }
+      return ['base','slate','trim'].map(id=>{
+        const canvas=document.getElementById(id)
+        const x=canvas.width/2+20,y=id==='base'?30:20
+        return canvas.getContext('2d').getImageData(x,y,1,1).data[1]>140
+      })
+    })
+    assert.deepEqual(actual,[paper,paper,paper])
+  }
   async function check(name) {
+    await checkBoard(name==='清雅'&&Boolean(await page.locator('#room.flat').count()))
     assert.equal(await page.locator('#room.paper').count(),Number(name==='清雅'))
     assert.deepEqual(await page.locator('#backgroundTheme [aria-pressed=true]').allTextContents(),[name])
   }
@@ -53,6 +69,12 @@ try {
     page=await open()
     await page.click('#mix')
     await check(name)
+    await page.click('#close')
+    await page.click('#camera')
+    await checkBoard(false)
+    await page.click('#camera')
+    await checkBoard(theme==='paper')
+    await page.click('#mix')
     assert.equal(await read(progress),'4')
     assert.equal(await page.textContent('#move'),'8')
     assert.equal(await page.textContent('#bTaken'),'1')

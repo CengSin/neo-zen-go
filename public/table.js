@@ -7,15 +7,17 @@ function gradient(c,extent,colors) {
 }
 
 // Paint the orthographic warm-stone borders, contact shadows, soft edge falloff, and warm front light pool.
-function slate(c,slateImg) {
-  c.fillStyle='#70675c'
+export function slate(c,slateImg,paper=false) {
+  c.save()
+  c.fillStyle=paper?'#d2d1c3':'#70675c'
   c.fillRect(-slab,-slab,slab*2,slab*2)
   if(slateImg?.naturalWidth>0) {
     c.save()
-    c.globalAlpha=.16
+    c.globalAlpha=paper?.09:.16
     c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
     c.restore()
   }
+  if(paper) c.globalAlpha=.65
   // Bake the contact shadow and soft outer edge falloff once instead of blurring each projected edge.
   for(let i=0;i<4;i++) {
     const shade=c.createLinearGradient(0,frame-46,0,frame+22)
@@ -38,23 +40,28 @@ function slate(c,slateImg) {
   pool.addColorStop(0,'#ffd99632');pool.addColorStop(.57,'#f7be6d20');pool.addColorStop(1,'#f7ad5700')
   c.fillStyle=pool;c.fillRect(-frame,-frame,frame*2,frame*2)
   c.restore()
+  c.restore()
 }
 
 // Independently lit faces meet at mitred corners on the metal surround.
-function surround(c) {
+function surround(c,paper) {
   c.fillStyle='#26211c';c.fillRect(-frame,-frame,frame*2,frame*2)
-  const profile=['#c2aa86','#93816b','#867561','#867969','#8e846f','#504330','#241c16','#c1b294','#968a73','#736859','#766959','#766956','#80725c','#554736','#3c3125','#161210','#beaf96','#958976','#847663','#756b5d','#827769','#665a49','#3e342a','#2e271f','#1c1916','#151411','#080809']
   for(let i=0;i<4;i++) {
     c.save();c.rotate(i*Math.PI/2)
     c.beginPath();c.moveTo(0,0);c.lineTo(-frame-1,frame);c.lineTo(frame+1,frame);c.clip()
-    const bars=c.createLinearGradient(0,frame,0,wood)
-    profile.forEach((color,j)=>bars.addColorStop(j/(profile.length-1),color))
-    c.fillStyle=bars;c.fillRect(-frame,wood,frame*2,frame-wood)
-    c.fillStyle=gradient(c,frame,['#0a0b0ea3','#292a3247','#fff4d51c','#fff6e580','#fff0d53b','#292a323d','#141219a8'])
-    c.globalAlpha=i===0?.93:.54
-    c.fillRect(-frame,wood,frame*2,frame-wood)
+    rail(c,paper,i)
     c.restore()
   }
+}
+
+export function rail(c,paper,i=0) {
+  const profile=paper?['#72563c','#efd4a8','#b59069','#d0ac80','#e2c398','#ffebc6','#846042']:['#c2aa86','#93816b','#867561','#867969','#8e846f','#504330','#241c16','#c1b294','#968a73','#736859','#766959','#766956','#80725c','#554736','#3c3125','#161210','#beaf96','#958976','#847663','#756b5d','#827769','#665a49','#3e342a','#2e271f','#1c1916','#151411','#080809']
+  const bars=c.createLinearGradient(0,frame,0,wood)
+  profile.forEach((color,j)=>bars.addColorStop(j/(profile.length-1),color))
+  c.fillStyle=bars;c.fillRect(-frame,wood,frame*2,frame-wood)
+  c.fillStyle=gradient(c,frame,['#0a0b0ea3','#292a3247','#fff4d51c','#fff6e580','#fff0d53b','#292a323d','#141219a8'])
+  c.globalAlpha=paper?.28:i===0?.93:.54
+  c.fillRect(-frame,wood,frame*2,frame-wood)
 }
 
 function board(c,ebony) {
@@ -70,8 +77,38 @@ function board(c,ebony) {
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
   const ink=gradient(c,wood,['#180e07','#21140a','#150c06','#1f1309','#170e07','#20130a','#160d06'])
+  grid(c,ink,false)
+}
+
+// Long, irregular growth rings with a common drift and finer fibres between them.
+export function maple(c) {
+  const edge=wood*2
+  c.fillStyle=gradient(c,wood,['#ddb17b','#edc995','#f0cf9e','#e9c18b','#efd09e','#ddb37e'])
+  c.fillRect(-wood,-wood,edge,edge)
+  for(let i=-560;i<=560;i++) {
+    const x=i*.56+2*Math.sin(i*.09)+.8*Math.sin(i*.23)
+    c.beginPath()
+    for(let y=-wood;y<=wood+5;y+=5) {
+      const drift=3*Math.sin(y*.014+x*.036)+1.3*Math.sin(y*.031+x*.015)
+      c.lineTo(x+drift+.23*Math.sin(i*17+y*.09),y)
+    }
+    c.lineWidth=.35+.28*Math.cos(i*7)
+    c.strokeStyle=i%3?'#9d572126':'#fff7d85a'
+    c.stroke()
+  }
+  const light=c.createLinearGradient(0,-wood,0,wood)
+  light.addColorStop(0,'#fff7da32');light.addColorStop(.6,'#fff7da00');light.addColorStop(1,'#87401718')
+  c.fillStyle=light;c.fillRect(-wood,-wood,edge,edge)
+  for(const [inset,color,width] of [[1,'#704b30',3],[3,'#ffebbe',1.8],[7,'#976a4380',1]]) {
+    c.strokeStyle=color;c.lineWidth=width
+    c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
+  }
+  grid(c,'#493729',true)
+}
+
+function grid(c,ink,paper) {
   const end=6*step,fine=innerWidth<970 && devicePixelRatio<1.6
-  for(const [d,color,width] of [[.3,'#3b26134a',fine?3.2:3.0],[0,ink,fine?2.75:2.55],[0,'#0d0703f2',1.65]]) {
+  for(const [d,color,width] of paper?[[0,ink,fine?2.6:2.3]]:[[.3,'#3b26134a',fine?3.2:3.0],[0,ink,fine?2.75:2.55],[0,'#0d0703f2',1.65]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -81,8 +118,8 @@ function board(c,ebony) {
   }
   for(const [x,y] of [[0,0],[-3,-3],[-3,3],[3,-3],[3,3]]) {
     c.beginPath();c.arc(x*step,y*step,4.8,0,Math.PI*2)
-    c.fillStyle='#140c06';c.fill()
-    c.lineWidth=.95;c.strokeStyle='#342112';c.stroke()
+    c.fillStyle=paper?ink:'#140c06';c.fill()
+    c.lineWidth=.95;c.strokeStyle=paper?ink:'#342112';c.stroke()
   }
 }
 
@@ -90,6 +127,7 @@ export class Table {
   constructor(slateImg,ebony,lazy=false) {
     this.planes=[]
     this.painted=false
+    this.paper=false
     const plane=(id,half,z,depth)=>{
       const el=document.getElementById(id)
       const height=depth??half*2
@@ -128,11 +166,23 @@ export class Table {
       },{once:true})
       img.addEventListener('error',()=>{},{once:true})
     }
-    const slateCtx=this._surface('slate',slab,c=>slate(c,slateImg))
-    whenReady(slateImg,()=>slate(slateCtx,slateImg))
-    this._surface('trim',frame,surround)
-    const face=this._surface('base',wood,c=>board(c,ebony))
-    whenReady(ebony,()=>board(face,ebony))
+    const paintSlate=c=>slate(c,slateImg,this.paper)
+    const paintBoard=c=>this.paper?maple(c):board(c,ebony)
+    const slateCtx=this._surface('slate',slab,paintSlate)
+    whenReady(slateImg,()=>paintSlate(slateCtx))
+    const trim=this._surface('trim',frame,c=>surround(c,this.paper))
+    const face=this._surface('base',wood,paintBoard)
+    whenReady(ebony,()=>paintBoard(face))
+    this.repaint=()=>{
+      paintSlate(slateCtx)
+      surround(trim,this.paper)
+      paintBoard(face)
+    }
+  }
+  setPaper(paper) {
+    if(this.paper===paper) return
+    this.paper=paper
+    this.repaint?.()
   }
   position(view) {
     for(const {el,z,front} of this.planes) el.style.transform=view.matrix(z,front)
