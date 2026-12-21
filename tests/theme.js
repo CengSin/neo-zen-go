@@ -45,12 +45,20 @@ try {
   }
   async function check(name) {
     await checkBoard(name==='清雅')
-    const light=await page.locator('#hud header').evaluate(header=>{
-      const style=getComputedStyle(header)
-      const [r,g,b]=style.backgroundColor.match(/\d+/g).map(Number)
-      return Math.min(r,g,b)>220 && style.textShadow==='none'
-    })
-    assert.equal(light,name==='清雅')
+    const surfaces=await page.locator('#hud header,#dock,#controls,#bowls,#message,#panel').evaluateAll(nodes=>
+      nodes.map(node=>{
+        const style=getComputedStyle(node)
+        const [r,g,b]=style.backgroundColor.match(/\d+/g).map(Number)
+        return [node.id||'header',Math.min(r,g,b)>220 && style.textShadow==='none']
+      }))
+    assert.equal(surfaces.length,6)
+    for(const [id,light] of surfaces) assert.equal(light,name==='清雅',id)
+    if(name==='清雅') {
+      await page.waitForFunction(()=>[...document.querySelectorAll('#content .levels')].every(row=>{
+        const color=pressed=>getComputedStyle(row.querySelector('[aria-pressed='+pressed+']')).backgroundColor
+        return color(true)!==color(false)
+      }))
+    }
     assert.equal(await page.locator('#room.paper').count(),Number(name==='清雅'))
     assert.deepEqual(await page.locator('#backgroundTheme [aria-pressed=true]').allTextContents(),[name])
   }

@@ -353,7 +353,8 @@ function updateCoach(options,chains) {
     ? practiceAdvice(history,options.legal,chains) : null
   $('coach').hidden=!active
   $('suggestions').setAttribute('aria-pressed',String(suggestions))
-  $('suggestions').textContent=suggestions?'建议开':'建议关'
+  const suggestionLabel=suggestions?'建议开':'建议关'
+  setButtonLabel($('suggestions'),suggestionLabel,'下一手'+suggestionLabel)
   $('reason').textContent=tip?(tip.p===PASS?'':'金圈 '+coord(tip.p)+' · ')+tip.text:''
   scene.suggestion=tip?.p??PASS
   scene.dirty=true
