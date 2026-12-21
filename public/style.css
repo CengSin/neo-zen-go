@@ -71,12 +71,47 @@ input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;bo
 }
 .paper #back {opacity:.25}
 .paper #match {color:#203c40;text-shadow:0 1px 3px #fff9}
-#room.paper #hud .glass,#room.paper #message {background-color:#172629ed;border-color:#50615d}
-#room.paper #judgement::backdrop {background:radial-gradient(ellipse at center,#071314ef 0%,#081517db 48%,#0a171980)}
-#room.paper #hud button:is(:hover,:focus-visible) {background-color:#ffffff20;color:#ffebc6}
+#room.paper {
+ color-scheme:light;
+ --accent:#155c52;
+ --selected:#d5e9e0;
+ --line:#b6c7bf;
+ --muted:#465c58
+}
+#room.paper #hud .glass,#room.paper #message,#room.paper #panel,#room.paper #show {
+ background:linear-gradient(115deg,#fffdf5,transparent 55%,#edf2eb),#f6f3e8;
+ border-color:#a9b9af;color:#243d3b;text-shadow:none;
+ box-shadow:inset 0 1px 1px #fff,0 4px 14px #243d3b30
+}
+.paper header :is(.counter,.stat,small) {color:#465c58}
+.paper header :is(strong,em,small b) {color:#203735;font-weight:600}
+.paper header i {background:#8fa69f;box-shadow:none}
+.paper header .bead {align-self:center;margin-top:0;box-shadow:inset 1px 1px 1px #fff4,0 2px 3px #23373440}
+.paper header .pearl {
+ background:radial-gradient(circle at 33% 25%,#fff 15%,#f5f5ee 45%,#bbcac8 90%);
+ box-shadow:inset 0 0 0 1px #687e7a,0 2px 3px #23373440
+}
+.paper header .active {position:relative}
+.paper header .active::before {
+ content:"";position:absolute;inset:-1px -7px;z-index:-1;border-radius:14px;
+ background:#d6e9df
+}
+.paper header .active em {color:#10584e}
+.paper header .active .bead {outline-color:#18695e}
+.paper header .thinking .bead {animation:none}
+.paper header .thinking em::after {
+ content:"思考中";margin-left:4px;font-size:.75em;color:#85441d;
+ animation:paper-thinking 1.6s ease-in-out infinite
+}
+@media(max-width:375px) {
+ .paper header.glass {gap:4px;padding-inline:7px}
+ .paper header .active::before {inset-inline:-4px}
+ .paper header .thinking em::after {content:"思考"}
+}
+@keyframes paper-thinking {50% {color:#4a3020}}
 #content #backgroundTheme [aria-pressed=true] {background:#efdaac;color:#202e30;border-color:#ffe8bf}
 #content #backgroundTheme button:focus-visible {outline-offset:2px}
-.paper:not(.covering,.covered) #show {background:#26393b;opacity:1}
+.paper:not(.covering,.covered) #show {opacity:1}
 #content #backgroundTheme [aria-pressed=true]::before {content:"✓" / "";font-weight:bold}
 #back,#vapor {pointer-events:none}
 #room.covering #hud,#room.covering #show {opacity:0;transition:opacity .65s ease-out}
@@ -389,3 +424,50 @@ nav svg,#pass svg {width:19px;height:19px}
  #share label {grid-column:2}
  #share label+button {grid-column:3}
 }
+
+/* Paper controls share the match header's surface. */
+.paper #hud svg,.paper #show svg {filter:none}
+.paper #hud :is(nav i,hr) {background:var(--line);box-shadow:none}
+.paper #dock i {border-color:var(--line)}
+.paper #bowls button:after {box-shadow:0 3px 6px #243d3b40}
+.paper #hud :is(#learn,#pass) {background:#efe5cd;color:#68441c;box-shadow:inset 0 0 0 1px #cbb893}
+.paper #hud #suggestions {color:var(--accent)}
+.paper #hud button[aria-pressed=true] {
+ color:var(--accent);background:var(--selected);box-shadow:inset 0 0 0 1px #629589
+}
+#room.paper #panel::backdrop {background:#203b393b}
+#room.paper #panel {box-shadow:inset 0 1px #fff,0 12px 38px #1b383b40}
+.paper #panel :is(h2,legend,label,#instruction) {color:#243d3b}
+.paper #panel :is(p,.quality-note,#close),.paper #content span {color:var(--muted);opacity:1}
+.paper #panel :is(#lessonProgress,#lessonSettings,#feedback) {color:var(--accent)}
+.paper #panel input {accent-color:var(--accent)}
+.paper #panel :is(button:not(:where(#practiceBoard button,#close)),textarea) {
+ background:#fffef8;border-color:var(--line);color:#28413f
+}
+.paper #panel .auto-economy-badge {background:#f6ead0;border-color:#cbb893;color:#68441c}
+.paper #content button.primary,.paper #content .levels button[aria-pressed=true],.paper #content button[aria-pressed=true],
+.paper #content #backgroundTheme [aria-pressed=true] {
+ background:var(--selected);color:#104e44;border-color:#498578;font-weight:600
+}
+.paper #panel:has(#backgroundTheme) {max-height:94dvh;padding-block:18px}
+.paper #panel:has(#backgroundTheme) h2 {margin-bottom:12px}
+.paper #content:has(#backgroundTheme) {gap:7px}
+.paper #content .levels button {padding-block:8px}
+.paper #content input {margin-block:6px 2px}
+
+/* Keep the result legible over the board without darkening the whole scene. */
+#room.paper #judgement::backdrop {background:radial-gradient(ellipse,#fffcf2 15%,#f7f5eaf5 53%,#d4e3db96)}
+.paper #judgement {--ink:#194d45;--edge:#477868;color:#243d3b;text-shadow:none}
+.paper #judgement[data-glyph="输"] {--ink:#8c3022;--edge:#ae5941}
+.paper #judgement[data-glyph="和"] {--ink:#34535a;--edge:#557077}
+.paper #imprint:before {opacity:.15}
+.paper #glyph {filter:url(#dryBrush)}
+.paper #judgement :is(#detail,button) {color:#294641}
+.paper #judgement .choices:not(.secondary) button {border-color:#77998f;background:#d5e9e0cc}
+
+#room.paper :is(#panel,#hud,#judgement) button:enabled:hover:not(:where(#practiceBoard *,[aria-pressed=true])) {
+ color:#103f38;background-color:#e4eee8
+}
+#room.paper :is(button,input,textarea):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#room.paper #practiceBoard button:focus-visible {outline:3px solid #903720;outline-offset:-4px}
+#room.paper button:disabled {background:none;color:#677570;box-shadow:none;opacity:1;cursor:default}
