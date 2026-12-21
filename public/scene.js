@@ -44,9 +44,10 @@ const materials=[null,[[505,356.4,18.5,12],[591.6,432,19.7,13.1],[422,309.5,17.6
  [[772.9,332.8,18.3,11.45],[547.8,380.3,19.3,12.9],[682.3,288.9,17.3,11.1],[541,459.3,20.1,13.9],[430.6,267.6,17.1,10.7]]]
 // Keep the soft-box reflections in material space. Project the upper and
 // lower parts of each stone separately so the lip recedes as the eye rises.
-const caps=[null,[],[]],lips=[]
-function cap(color,i) {
-  if(caps[color][i]) return caps[color][i]
+const caps=[null,[],[]],paperCaps=[null,[],[]],lips=[]
+function cap(color,i,paper) {
+  const cache=(paper?paperCaps:caps)[color]
+  if(cache[i]) return cache[i]
   const [u,v,w,b]=materials[color][i]
   const c=surface(42,42,3)
   c.translate(21,21)
@@ -79,7 +80,15 @@ function cap(color,i) {
   sheen.addColorStop(.94,color===1?'#01010299':'#5c524236')
   sheen.addColorStop(1,color===1?'#4a423828':'#f4e6c63a')
   c.fillStyle=sheen;c.fillRect(-1,-1,2,2)
-  if(hasAtlas||color===1) caps[color][i]=c.canvas
+  if(paper) {
+    const light=c.createRadialGradient(-.26,.30,.02,0,0,1)
+    light.addColorStop(0,color===1?'#85928e88':'#fffef6b0')
+    light.addColorStop(.64,color===1?'#3642465c':'#fffbf331')
+    light.addColorStop(.88,color===1?'#10171b80':'#63554130')
+    light.addColorStop(1,color===1?'#50555970':'#45362685')
+    c.fillStyle=light;c.fillRect(-1,-1,2,2)
+  }
+  if(hasAtlas||color===1) cache[i]=c.canvas
   return c.canvas
 }
 function lip(color) {
@@ -90,7 +99,7 @@ function lip(color) {
   oval(c,21,21,20,20,g,'#08090983',.65)
   return lips[color]=c.canvas
 }
-function stone(c,view,p,color,lift=0,specular=true) {
+function stone(c,view,p,color,lift=0,specular=true,paper=false) {
   const a=view.grid[p]
   const center=lift?view.project(a.worldX,a.worldY,5+lift):a.center
   const {x,y,scale}=center
@@ -98,7 +107,7 @@ function stone(c,view,p,color,lift=0,specular=true) {
   const r=19.8*scale*(1+lift*.003),h=r*a.roundness
   const rim=3.1*scale*view.cos
   c.drawImage(lip(color),x-r,y-h+rim,2*r,2*h)
-  c.drawImage(cap(color,i),x-r,y-h,2*r,2*h)
+  c.drawImage(cap(color,i,paper),x-r,y-h,2*r,2*h)
   if(specular) {
     c.globalAlpha*=color===1?.12*(1-.25*view.t):.24*(1-.28*view.t)
     const w=r*(color===1?.24:.52),b=h*(color===1?.17+.08*view.t:.34+.16*view.t)
@@ -142,15 +151,17 @@ function shadow(c,a,cluster=0,t=0) {
     c.globalAlpha=prev
   }
 }
-function inspect(c,state,p,positions) {
+function inspect(c,state,p,positions,paper) {
   const {stones,air}=group(state.board,p)
   for(const s of stones) {
     const {center:{x,y,scale},roundness}=positions[s]
-    oval(c,x,y,20*scale,20*scale*roundness,null,'#d5e6d285',1)
+    oval(c,x,y,20*scale,20*scale*roundness,null,paper?(state.board[s]===1?'#b1f4db':'#12635b'):'#d5e6d285',paper?2:1)
   }
   for(const a of air) {
     const {x,y,slope}=positions[a]
-    oval(c,x,y,5.5,5.5*slope,air.size===1?'#ffb285':jade,'#0e231d',2)
+    const r=paper?6.5:5.5
+    if(paper) oval(c,x,y,8,8*slope,'#fff7dc')
+    oval(c,x,y,r,r*slope,air.size===1?'#ffb285':jade,'#0e231d',2)
   }
 }
 
@@ -188,7 +199,7 @@ export class Scene {
     this.onQualityChange=null
     this.drawStone=(c,p,color,lift)=>{
       const alpha=c.globalAlpha
-      stone(c,this.view,p,color,lift,this.quality!=='eco')
+      stone(c,this.view,p,color,lift,this.quality!=='eco',this.theme==='paper')
       c.globalAlpha=alpha
     }
     this.hover=-1;this.intensity=.8;this.review=false
@@ -407,7 +418,7 @@ export class Scene {
       atlas.addEventListener('load',()=>{
         if(!atlas.naturalWidth) return
         const refresh=()=>{
-          caps[1].length=0;caps[2].length=0
+          for(const cache of [caps,paperCaps]) cache[1].length=cache[2].length=0
           if(!this.use3D&&this.state) this.paint()
         }
         if(atlas.decode) atlas.decode().then(refresh,()=>{})
@@ -564,7 +575,7 @@ export class Scene {
     }
     const c=this.stones
     c.clearRect(0,0,1280,720)
-    c.globalAlpha=this.table.paper?.72:1
+    c.globalAlpha=this.table.paper?.86:1
     for(const p of points) if(board[p]&&!this.dead.has(p)) {
       const col=p%N, row=Math.floor(p/N)
       let cluster=0
@@ -582,15 +593,16 @@ export class Scene {
     const owner=this._territoryOwner()
     if(owner) {
       for(const p of points) if(owner[p] && (!board[p]||this.dead.has(p))) {
-        const {x,y,slope}=this.positions[p],h=slope*4
+        const {x,y,slope}=this.positions[p],r=this.table.paper?5:4,h=slope*r
         c.fillStyle=owner[p]===1?'#06090c':'#f5efe0'
         c.strokeStyle=this.table.paper?'#65482e':'#cab791';c.lineWidth=this.table.paper?1.5:.8
-        c.fillRect(x-4,y-h,8,2*h);c.strokeRect(x-4,y-h,8,2*h)
+        c.fillRect(x-r,y-h,2*r,2*h);c.strokeRect(x-r,y-h,2*r,2*h)
       }
     }
   }
   frame(now) {
     const c=this.fx, {board,last}=this.state
+    const paper=this.theme==='paper'
     const marker=!this.cover && last!==null && last!==-1
     const reticlePoint=this.boardFocused&&!this.cover?(this.hover!==-1?this.hover:this.focusPoint):-1
     if(this.hasGuides) c.clearRect(0,0,1280,720)
@@ -614,9 +626,10 @@ export class Scene {
         else if(intensity) impact(c,this.state,u,intensity,this.positions)
       }
     }
-    if(marker && (this.impact===null||this.landed)) {
+    if(marker && !(paper&&marked&&this.dead.has(last)) && (this.impact===null||this.landed)) {
       const {center:{x,y},roundness}=this.positions[last]
-      oval(c,x,y,5.5,5.5*roundness,null,board[last]===1?'#fff0b9':'#59351c',2.4)
+      const radius=paper?6.5:5.5
+      oval(c,x,y,radius,radius*roundness,null,board[last]===1?'#fff0b9':'#59351c',paper?3.2:2.4)
     }
     if(marked) for(const point of this.dead) {
       const {center:{x,y,scale},roundness}=this.positions[point]
@@ -628,14 +641,14 @@ export class Scene {
       c.moveTo(-r,-r);c.lineTo(r,r)
       c.moveTo(-r,r);c.lineTo(r,-r)
       c.strokeStyle='#fff0cc';c.lineWidth=6;c.stroke()
-      c.strokeStyle='#952e1d';c.lineWidth=3.5;c.stroke()
+      c.strokeStyle=paper?'#862b20':'#952e1d';c.lineWidth=paper?4:3.5;c.stroke()
       c.restore()
     }
     if(suggested) {
       const {center:{x,y,scale},roundness}=this.positions[this.suggestion]
       const r=16*scale
-      oval(c,x,y,r,r*roundness,'#f7ce6844','#3d280c',6)
-      oval(c,x,y,r,r*roundness,null,'#ffe394',3.5)
+      oval(c,x,y,r,r*roundness,paper?'#ffcc5480':'#f7ce6844','#3d280c',paper?8:6)
+      oval(c,x,y,r,r*roundness,null,paper?'#fff3a8':'#ffe394',paper?4:3.5)
     }
     const p=this.hover
     if(p!==-1 && this.review) {
@@ -654,20 +667,29 @@ export class Scene {
         oval(c,x,y,21*scale,21*slope*scale,null,'#efcf97',2)
       }
     } else if(p!==-1 && !this.territory) {
-      if(board[p]) inspect(c,this.state,p,this.positions)
+      if(board[p]) inspect(c,this.state,p,this.positions,paper)
       else {
         const {x,y,scale,slope}=this.positions[p]
         if(!this.illegal) {
           const g=this.ghost
           g.clearRect(0,0,64,56)
           g.save();g.translate(32-x,28-y);this.drawStone(g,p,this.state.turn);g.restore()
-          c.save();c.globalAlpha=.51;c.drawImage(g.canvas,x-32,y-28,64,56);c.restore()
+          c.save();c.globalAlpha=paper?.65:.51;c.drawImage(g.canvas,x-32,y-28,64,56);c.restore()
         }
-        oval(c,x,y,21*scale,21*slope*scale,null,'#101b1b',4.5)
-        oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#ff986f':jade,2.4)
+        if(paper&&this.illegal) {
+          oval(c,x,y,20*scale,20*slope*scale,'#fff4d65c','#fff4d6',7)
+          oval(c,x,y,20*scale,20*slope*scale,null,'#922e1b',4)
+          const d=14*scale
+          c.beginPath();c.moveTo(x-d,y+d*slope);c.lineTo(x+d,y-d*slope)
+          c.strokeStyle='#fff4d6';c.lineWidth=6;c.stroke()
+          c.strokeStyle='#922e1b';c.lineWidth=3.6;c.stroke()
+        } else {
+          oval(c,x,y,21*scale,21*slope*scale,null,'#101b1b',paper?6:4.5)
+          oval(c,x,y,21*scale,21*slope*scale,null,this.illegal?'#ff986f':jade,paper?2.9:2.4)
+        }
       }
     } else if(p!==-1 && this.territory && board[p]) {
-      inspect(c,this.state,p,this.positions)
+      inspect(c,this.state,p,this.positions,paper)
     }
     if(reticlePoint!==-1) {
       const a=this.positions[reticlePoint]

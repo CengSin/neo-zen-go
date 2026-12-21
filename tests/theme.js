@@ -32,6 +32,8 @@ try {
       if(stage&&document.querySelector('#stage').dataset.renderer==='webgl2') {
         if((stage.woodBodyMat.color.getHex()!==0x6e4e2e)!==stage.paper)
           throw new Error('Board edge does not match theme')
+        if([stage.blackMat,stage.whiteMat].some(mat=>mat.vertexColors!==stage.paper))
+          throw new Error('Stone shading does not match theme')
         return [stage.boardTop.material!==stage.boardMat,stage.plinthMesh.material!==stage.marbleMat,
           stage.surroundGroup.children.every(mesh=>mesh.material!==stage.metalMat)]
       }
@@ -45,6 +47,10 @@ try {
   }
   async function check(name) {
     await checkBoard(name==='清雅')
+    const bowls=await page.locator('#bowls button').evaluateAll(buttons=>
+      buttons.map(button=>getComputedStyle(button,'::after').backgroundImage))
+    assert.equal(bowls.length,2)
+    assert.equal(bowls[0]!==bowls[1],name==='清雅')
     const surfaces=await page.locator('#hud header,#dock,#controls,#bowls,#message,#panel').evaluateAll(nodes=>
       nodes.map(node=>{
         const style=getComputedStyle(node)
