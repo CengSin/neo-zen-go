@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {start,play} from '../public/go.js'
+
+const url=process.env.URL||'http://127.0.0.1:8093'
+const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
+const preferences='neo-zen-settings-v1',game='neo-zen-local-v1',progress='neo-zen-tutorial-v1'
+const history=[start()]
+for(const p of [1,0,13,42,84,126,120,48]) history.push(play(history.at(-1),p,history))
+const legacy={flat:true,quality:'standard',field:true,mute:true,tier:0,volume:37,aiTier:'advanced',humanColor:2}
+const errors=[]
+try {
+  const context=await browser.newContext({viewport:{width:1440,height:900},storageState:{
+    cookies:[],origins:[{origin:new URL(url).origin,localStorage:[
+      {name:preferences,value:JSON.stringify(legacy)},
+      {name:game,value:JSON.stringify({history,mode:'local',dead:[]})},
+      {name:progress,value:'4'}
+    ]}]
+  }})
+  async function open() {
+    const page=await context.newPage()
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.goto(url)
+    await page.waitForSelector('#camera:enabled')
+    return page
+  }
+  let page=await open()
+  const read=key=>page.evaluate(key=>localStorage.getItem(key),key)
+  async function check(name) {
+    assert.equal(await page.locator('#room.paper').count(),Number(name==='清雅'))
+    assert.deepEqual(await page.locator('#backgroundTheme [aria-pressed=true]').allTextContents(),[name])
+  }
+  async function choose(name) {
+    await page.locator('#backgroundTheme').getByRole('button',{name}).click()
+    await check(name)
+  }
+  async function reload() {
+    await page.reload()
+    await page.waitForSelector('#camera:enabled')
+  }
+  await page.click('#mix')
+  await check('水墨')
+  for(const [name,theme] of [['清雅','paper'],['水墨','ink']]) {
+    const before=await read(game)
+    await choose(name)
+    assert.equal(await read(game),before)
+    const stored=JSON.parse(await read(preferences))
+    assert.deepEqual(stored,{...stored,...legacy,theme})
+    await reload()
+    await page.click('#mix')
+    await check(name)
+    await page.close()
+    page=await open()
+    await page.click('#mix')
+    await check(name)
+    assert.equal(await read(progress),'4')
+    assert.equal(await page.textContent('#move'),'8')
+    assert.equal(await page.textContent('#bTaken'),'1')
+  }
+  await page.evaluate(([key,prefs])=>localStorage.setItem(key,JSON.stringify({...prefs,theme:'unknown'})),[preferences,legacy])
+  await reload()
+  await page.click('#mix')
+  await check('水墨')
+  assert.equal(JSON.parse(await read(preferences)).volume,37)
+  await page.click('#close')
+  await page.click('#pass')
+  await page.click('#pass')
+  await page.click('#playback')
+  await page.click('#next')
+  await page.click('#mix')
+  const finished=await read(game)
+  for(const name of ['清雅','水墨','清雅']) await choose(name)
+  await page.click('#close')
+  assert.equal(await read(game),finished)
+  assert.equal(await page.textContent('#move'),'1')
+  await page.click('#next')
+  assert.equal(await page.textContent('#move'),'2')
+  await page.click('#exitReplay')
+  await page.close()
+
+  await context.addInitScript(()=>{
+    Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Unavailable','SecurityError')}})
+  })
+  page=await open()
+  await page.click('#mix')
+  await check('水墨')
+  await choose('清雅')
+  await page.click('#close')
+  await page.click('#mix')
+  await check('清雅')
+  await page.click('#close')
+  await page.click('#demo')
+  assert.equal(await page.locator('#room.paper').count(),1)
+  await page.click('#demo')
+  assert.equal(await page.textContent('#move'),'0')
+  await page.click('#pass')
+  await page.click('#mix')
+  await choose('水墨')
+  await page.click('#close')
+  await page.waitForFunction(()=>document.querySelector('#move').textContent==='2')
+  assert.deepEqual(errors,[])
+} finally {
+  await browser.close()
+}

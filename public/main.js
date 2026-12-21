@@ -184,7 +184,8 @@ function updateGridLabels(s,options,playingBack) {
   }
 }
 const preferences='neo-zen-settings-v1'
-const settings={tier:2,volume:65,ambient:true,ambientVolume:45,flat:false,mute:false,field:false,quality:'high',shortcuts:true,aiTier:'intermediate',humanColor:BLACK}
+const settings={theme:'ink',tier:2,volume:65,ambient:true,ambientVolume:45,flat:false,mute:false,field:false,quality:'high',shortcuts:true,aiTier:'intermediate',humanColor:BLACK}
+const themes=['ink','paper']
 const tiers=['关','低','中','高']
 const qualities=['high','standard','eco']
 const qualityNames={high:'高画质',standard:'标准',eco:'省电'}
@@ -195,10 +196,15 @@ try {
   if(Number.isInteger(stored.tier)&&tiers[stored.tier]) settings.tier=stored.tier
   if(Number.isFinite(stored.volume)) settings.volume=Math.max(0,Math.min(100,stored.volume))
   if(Number.isFinite(stored.ambientVolume)) settings.ambientVolume=Math.max(0,Math.min(100,stored.ambientVolume))
+  if(themes.includes(stored.theme)) settings.theme=stored.theme
   if(qualities.includes(stored.quality)) settings.quality=stored.quality
   if(TIER_IDS.includes(stored.aiTier)) settings.aiTier=stored.aiTier
   if(stored.humanColor===BLACK||stored.humanColor===WHITE) settings.humanColor=stored.humanColor
 } catch {}
+function applyTheme() {
+  room.classList.toggle('paper',settings.theme==='paper')
+}
+applyTheme()
 const audio=new EffectsAudio(settings)
 scene.setTier(settings.tier)
 scene.setQuality(settings.quality)
@@ -826,14 +832,17 @@ function preferencesChanged() {
   audio.apply()
   $('mute').setAttribute('aria-pressed',settings.mute)
   icon('mute',settings.mute||!settings.volume?'muted':'mute')
+  savePreferences()
+}
+function savePreferences() {
   try {localStorage.setItem(preferences,JSON.stringify(settings))} catch {}
 }
 function effects() {
   openPanel('画面与音效','')
   const content=$('content')
   const theme=buildToggleGroup('背景主题',['水墨','清雅'],
-    i=>Boolean(i)===room.classList.contains('paper'),
-    i=>room.classList.toggle('paper',Boolean(i)),null)
+    i=>settings.theme===themes[i],
+    i=>{settings.theme=themes[i];applyTheme()},savePreferences)
   theme.id='backgroundTheme'
   content.append(
     theme,

@@ -9,6 +9,7 @@
     "test:effects": "node tests/effects.js",
     "test:late": "node tests/late.js",
     "test:views": "node tests/views.js",
+    "test:theme": "node tests/theme.js",
     "test:tutorial": "node tests/tutorial.js",
     "test:invitation": "node tests/invitation.js",
     "test:share": "node tests/share.js",
