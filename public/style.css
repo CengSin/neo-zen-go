@@ -447,7 +447,22 @@ nav svg,#pass svg {width:19px;height:19px}
 .paper #hud svg,.paper #show svg {filter:none}
 .paper #hud :is(nav i,hr) {background:var(--line);box-shadow:none}
 .paper #dock i {border-color:var(--line)}
-.paper #bowls button:after {box-shadow:0 2px 4px #243d3b30}
+.paper #bowls button:after {
+ --stone:#687076,#24292b 32%,#0e1012 69%,#393431 84%,#25190d99 90%,transparent;
+ background:
+  radial-gradient(ellipse 6px 5px at 50% 49%,var(--stone)),
+  radial-gradient(ellipse 6px 5px at 29% 46%,var(--stone)),
+  radial-gradient(ellipse 6px 5px at 71% 45%,var(--stone)),
+  radial-gradient(ellipse 6px 5px at 40% 32%,var(--stone)),
+  radial-gradient(ellipse 6px 5px at 61% 31%,var(--stone)),
+  radial-gradient(ellipse 50% 42% at 50% 39%,#28190e 36%,#704a32 76%,#dfbd89 83%,#98643f 90%,transparent 94%),
+  radial-gradient(ellipse at 34% 60%,#c08757,#79452a 57%,#432818 78%);
+ box-shadow:inset 0 1px 1px #fff7d6a6,inset 0 -3px 4px #43230f70,2px 4px 5px #53351d42
+}
+.paper #bowls #whiteBowl:after {
+ --stone:white,#f9f7ed 36%,#ded9cb 66%,#a59d8b 82%,#25190d99 90%,transparent;
+ background-position:0 0
+}
 .paper #hud :is(#learn,#pass) {background:#f6ebd1;color:#68441c;box-shadow:inset 0 0 0 1px #cbb893bd}
 .paper #hud #suggestions {color:var(--accent)}
 #room.paper #hud button[aria-pressed=true] {
@@ -459,6 +474,11 @@ nav svg,#pass svg {width:19px;height:19px}
 .paper #panel :is(p,.quality-note,#close),.paper #content span {color:var(--muted);opacity:1}
 .paper #panel :is(#lessonProgress,#lessonSettings,#feedback) {color:var(--accent)}
 .paper #practiceBoard {box-shadow:inset 0 0 12px #68390942,0 3px 9px #44321724}
+.paper #practiceBoard .black:after {background:radial-gradient(circle at 33% 37%,#64696a,#262b2e 26%,#0c1013 66%,#353434)}
+.paper #practiceBoard .white:after {background:radial-gradient(circle at 37% 40%,white,#f7f5ea 42%,#d4cfbf 67%,#807565 80%)}
+.paper #practiceBoard :is(.white,.black):after {box-shadow:1px 2px 3px #3d281b80}
+.paper #practiceBoard .marked:after {border-color:#fff7bf;box-shadow:0 0 0 3px #783317;background:#b54e1952}
+.paper #practiceBoard .liberty:after {background:#105851;box-shadow:0 0 0 2px #ecfff3,0 0 0 3px #22574c}
 .paper #reason {color:var(--muted)}
 #room.paper #message.error {color:#862f20;background:#fff1e4;border-color:#b6755d}
 .paper #panel input {accent-color:var(--accent)}

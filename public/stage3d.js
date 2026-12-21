@@ -418,6 +418,15 @@ function createStoneGeometry() {
   // Rotate so the axis of revolution is +Z (standing on Z=0).
   geo.rotateX(Math.PI/2)
   geo.computeVertexNormals()
+  // Soft falloff toward the equator, shared by all paper stones.
+  const tones=[]
+  const position=geo.getAttribute('position')
+  for(let i=0;i<position.count;i++) {
+    const height=Math.max(0,(position.getZ(i)-eq)/(H-eq))
+    const light=.34+.66*Math.sqrt(height)
+    tones.push(light,light,light)
+  }
+  geo.setAttribute('color',new Float32BufferAttribute(tones,3))
   return geo
 }
 
@@ -641,6 +650,12 @@ export class Stage3D {
       }
       this.paperMaterials.side.map.channel=1
     }
+    for(const mat of [this.whiteMat,this.blackMat]) {
+      mat.vertexColors=paper
+      mat.needsUpdate=true
+    }
+    this.blackMat.color.setHex(paper?0x202528:0x0b0b0d)
+    this.blackMat.roughness=paper?.37:.28
     this._applyViewTuning(this.viewT)
     this.woodBodyMat.color.setHex(paper?0xb88150:0x6e4e2e)
     this.whiteTerrPool.material=paper?this.paperMaterials.territory:this.whiteTerrMat
@@ -1024,7 +1039,6 @@ gl_FragColor=influenceColor;`)
 
     const env={eco:0.5,standard:0.85,high:1.1}[q]
     this._envScale=env
-    this.blackMat.envMapIntensity=env*0.80
     this.marbleMat.envMapIntensity=env*0.78
     this.metalMat.envMapIntensity=env*1.15
 
@@ -1079,7 +1093,8 @@ gl_FragColor=influenceColor;`)
     this.whiteMat.sheen=0.45*(1-0.55*e)
     this.whiteMat.envMapIntensity=env*(1.05-0.55*e-.28*daylight)
     this.whiteMat.emissive.setHex(0xf6f2e8)
-    this.whiteMat.emissiveIntensity=0.22*e
+    this.whiteMat.emissiveIntensity=(this.paper?.09:.22)*e
+    this.blackMat.envMapIntensity=env*(this.paper?1.04:.80)
     this.blackMat.sheen=0.28*(1-0.75*e)
     this.blackMat.specularIntensity=1-0.55*e
     this.blackMat.clearcoat=0.52*coatScale*(1-0.68*e)
@@ -1088,7 +1103,7 @@ gl_FragColor=influenceColor;`)
     const extraShift=this.paper?1:5.5*e
     this.shadowPool.position.set(SHADOW_UX*extraShift,SHADOW_UY*extraShift,0)
     const baseOpacity=this._shadowsOn?0.76:0.92
-    this.shadowMat.opacity=this.paper?.62+.10*daylight:Math.min(0.98,baseOpacity+0.08*e)
+    this.shadowMat.opacity=this.paper?.76+.09*daylight:Math.min(0.98,baseOpacity+0.08*e)
   }
 
   setEmber(opacity) {
@@ -1265,7 +1280,8 @@ gl_FragColor=influenceColor;`)
           const wx=(p%N-6)*step, wy=-(Math.floor(p/N)-6)*step
           dummy.position.set(wx,wy,0.75)
           dummy.rotation.set(0,0,0)
-          dummy.scale.set(1,1,1)
+          const size=this.paper?1.22:1
+          dummy.scale.set(size,size,1)
           dummy.updateMatrix()
           if(own===1) this.blackTerrPool.setMatrixAt(tb++,dummy.matrix)
           else this.whiteTerrPool.setMatrixAt(tw++,dummy.matrix)
