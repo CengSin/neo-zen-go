@@ -341,8 +341,8 @@ nav svg,#pass svg {width:19px;height:19px}
 }
 #edge {background:linear-gradient(#181511,#050509 68%,#201912)}
 .paper #edge {background:linear-gradient(#c99362,#805638)}
-.paper #fascia {background:linear-gradient(#855c3c,#d3aa78 12%,#b78a5c 60%,#765139)}
-.paper #foot {background:linear-gradient(#aba997,#858578 12%,#75766b99 64%,transparent)}
+.paper #fascia {background:linear-gradient(90deg,#512d1977,transparent 26%,#ffeac833 55%,transparent 83%,#512d1977),linear-gradient(#704120,#edc494 10%,#c69462 38%,#84562e 51%,#efca94 57%,#ba895d 69%,#553622)}
+.paper #foot {background:linear-gradient(90deg,#32392d66,#fff3cb33 40%,#38352960),linear-gradient(#eee7ce,#888879cc 10%,#aba996cc 14%,#828372cc 82%,#c1bca4cc 85%,#56564b 94%),url(slate.webp) center/cover}
 #lights,#pieces {left:240px;top:60px;width:800px;height:600px;will-change:transform}
 
 #learn {color:#ffdfa4;background:#c9964130}

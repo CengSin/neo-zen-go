@@ -9,15 +9,19 @@ function gradient(c,extent,colors) {
 // Paint the orthographic warm-stone borders, contact shadows, soft edge falloff, and warm front light pool.
 export function slate(c,slateImg,paper=false) {
   c.save()
-  c.fillStyle=paper?'#d2d1c3':'#70675c'
+  c.fillStyle=paper?'#e1e1d4':'#70675c'
   c.fillRect(-slab,-slab,slab*2,slab*2)
   if(slateImg?.naturalWidth>0) {
     c.save()
-    c.globalAlpha=paper?.09:.16
+    c.globalAlpha=paper?.28:.16
     c.drawImage(slateImg,-slab,-slab,slab*2,slab*2)
     c.restore()
   }
-  if(paper) c.globalAlpha=.65
+  if(paper) {
+    c.fillStyle=gradient(c,slab,['#485c5840','#fffbe338','#68776e22','#fff8e318','#45575038'])
+    c.fillRect(-slab,-slab,slab*2,slab*2)
+    c.globalAlpha=.78
+  }
   // Bake the contact shadow and soft outer edge falloff once instead of blurring each projected edge.
   for(let i=0;i<4;i++) {
     const shade=c.createLinearGradient(0,frame-46,0,frame+22)
@@ -26,10 +30,23 @@ export function slate(c,slateImg,paper=false) {
     c.beginPath();c.moveTo(-frame+46,frame-46);c.lineTo(frame-46,frame-46)
     c.lineTo(frame+22,frame+22);c.lineTo(-frame-22,frame+22);c.fill()
     const edgeFade=c.createLinearGradient(0,slab-54,0,slab)
-    edgeFade.addColorStop(0,'#17141100');edgeFade.addColorStop(.68,'#17141136');edgeFade.addColorStop(1,'#12100d72')
+    edgeFade.addColorStop(0,'#17141100');edgeFade.addColorStop(.68,'#17141136');edgeFade.addColorStop(1,paper?'#12100d43':'#12100d72')
     c.fillStyle=edgeFade
     c.beginPath();c.moveTo(-slab+54,slab-54);c.lineTo(slab-54,slab-54)
     c.lineTo(slab,slab);c.lineTo(-slab,slab);c.fill()
+    if(paper) {
+      const contact=c.createLinearGradient(0,frame,0,frame+15)
+      contact.addColorStop(0,'#301d11b0')
+      contact.addColorStop(.32,'#45281552')
+      contact.addColorStop(1,'#45281500')
+      c.fillStyle=contact
+      c.beginPath()
+      c.moveTo(-frame,frame)
+      c.lineTo(frame,frame)
+      c.lineTo(frame+15,frame+15)
+      c.lineTo(-frame-15,frame+15)
+      c.fill()
+    }
     c.rotate(Math.PI/2)
   }
   c.strokeStyle='#d4c7b428';c.lineWidth=2
@@ -55,10 +72,16 @@ function surround(c,paper) {
 }
 
 export function rail(c,paper,i=0) {
-  const profile=paper?['#72563c','#efd4a8','#b59069','#d0ac80','#e2c398','#ffebc6','#846042']:['#c2aa86','#93816b','#867561','#867969','#8e846f','#504330','#241c16','#c1b294','#968a73','#736859','#766959','#766956','#80725c','#554736','#3c3125','#161210','#beaf96','#958976','#847663','#756b5d','#827769','#665a49','#3e342a','#2e271f','#1c1916','#151411','#080809']
+  const profile=paper?['#664127','#ffe4af','#bd8855','#d4a46d','#e2bc8a','#ba925f','#ebc38c','#d1a577','#cca06e','#e1ba86','#ffdfae','#8e6039','#543019']:['#c2aa86','#93816b','#867561','#867969','#8e846f','#504330','#241c16','#c1b294','#968a73','#736859','#766959','#766956','#80725c','#554736','#3c3125','#161210','#beaf96','#958976','#847663','#756b5d','#827769','#665a49','#3e342a','#2e271f','#1c1916','#151411','#080809']
   const bars=c.createLinearGradient(0,frame,0,wood)
   profile.forEach((color,j)=>bars.addColorStop(j/(profile.length-1),color))
   c.fillStyle=bars;c.fillRect(-frame,wood,frame*2,frame-wood)
+  if(paper) {
+    c.save()
+    c.translate(0,wood)
+    fibers(c,frame,frame-wood,163)
+    c.restore()
+  }
   c.fillStyle=gradient(c,frame,['#0a0b0ea3','#292a3247','#fff4d51c','#fff6e580','#fff0d53b','#292a323d','#141219a8'])
   c.globalAlpha=paper?.28:i===0?.93:.54
   c.fillRect(-frame,wood,frame*2,frame-wood)
@@ -81,34 +104,56 @@ function board(c,ebony) {
 }
 
 // Long, irregular growth rings with a common drift and finer fibres between them.
+// A fixed seed keeps grain registered across repaints and renderer switches.
+function fibers(c,half,height,seed) {
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  c.beginPath()
+  c.rect(-half,0,half*2,height)
+  c.clip()
+  const scale=height<100?.24:1
+  for(let y=-12;y<height+12;) {
+    const band=random()<.085
+    const width=band?2+random()*6:.26+random()*.75
+    const phase=random()*6
+    const start=random()<.56?-half:random()*2*half-half
+    const end=Math.min(half,start+60+random()*half*3)
+    c.beginPath()
+    for(let x=start;x<=end+6;x+=6) {
+      const bend=5*Math.sin(x*.011+y*.032)+2*Math.sin(x*.021-y*.057)+.65*Math.sin(x*.037+y*.103)
+      c.lineTo(x,y+scale*(bend+.35*Math.sin(phase+x*.074))+.18*random())
+    }
+    c.lineWidth=width
+    c.globalAlpha=(band?.035:.048)+random()*(band?.05:.16)
+    c.strokeStyle=random()<.64?'#863e13':'#fffbe1'
+    c.stroke()
+    y+=.18+random()*(.62+.31*Math.sin(y*.17))
+  }
+}
+
 export function maple(c) {
   const edge=wood*2
-  c.fillStyle=gradient(c,wood,['#ddb17b','#edc995','#f0cf9e','#e9c18b','#efd09e','#ddb37e'])
+  c.fillStyle=gradient(c,wood,['#d5a36e','#eec28b','#e4b47d','#f2ce99','#eabd85','#f1cb95','#e1b079','#eec58e','#d9a775'])
   c.fillRect(-wood,-wood,edge,edge)
-  for(let i=-560;i<=560;i++) {
-    const x=i*.56+2*Math.sin(i*.09)+.8*Math.sin(i*.23)
-    c.beginPath()
-    for(let y=-wood;y<=wood+5;y+=5) {
-      const drift=3*Math.sin(y*.014+x*.036)+1.3*Math.sin(y*.031+x*.015)
-      c.lineTo(x+drift+.23*Math.sin(i*17+y*.09),y)
-    }
-    c.lineWidth=.35+.28*Math.cos(i*7)
-    c.strokeStyle=i%3?'#9d572126':'#fff7d85a'
-    c.stroke()
-  }
+  c.save()
+  c.rotate(Math.PI/2)
+  c.translate(0,-wood)
+  fibers(c,wood,edge,61)
+  c.restore()
   const light=c.createLinearGradient(0,-wood,0,wood)
   light.addColorStop(0,'#fff7da32');light.addColorStop(.6,'#fff7da00');light.addColorStop(1,'#87401718')
   c.fillStyle=light;c.fillRect(-wood,-wood,edge,edge)
-  for(const [inset,color,width] of [[1,'#704b30',3],[3,'#ffebbe',1.8],[7,'#976a4380',1]]) {
+  for(const [inset,color,width] of [[1,'#704b30',3],[3,'#ffebbe',1.8],[5,'#986136',1.3],[7,'#fff2cd88',1]]) {
     c.strokeStyle=color;c.lineWidth=width
     c.strokeRect(inset-wood,inset-wood,edge-inset*2,edge-inset*2)
   }
-  grid(c,'#493729',true)
+  grid(c,'#291a0e',true)
 }
 
 function grid(c,ink,paper) {
+  c.save()
+  if(paper) c.lineCap='square'
   const end=6*step,fine=innerWidth<970 && devicePixelRatio<1.6
-  for(const [d,color,width] of paper?[[0,ink,fine?2.6:2.3]]:[[.3,'#3b26134a',fine?3.2:3.0],[0,ink,fine?2.75:2.55],[0,'#0d0703f2',1.65]]) {
+  for(const [d,color,width] of paper?[[.28,'#6c391536',3.25],[0,ink,fine?2.8:2.55],[0,'#170e08',1.45]]:[[.3,'#3b26134a',fine?3.2:3.0],[0,ink,fine?2.75:2.55],[0,'#0d0703f2',1.65]]) {
     c.beginPath()
     for(let v=-end;v<=end;v+=step) {
       c.moveTo(v+d,-end);c.lineTo(v+d,end)
@@ -121,6 +166,7 @@ function grid(c,ink,paper) {
     c.fillStyle=paper?ink:'#140c06';c.fill()
     c.lineWidth=.95;c.strokeStyle=paper?ink:'#342112';c.stroke()
   }
+  c.restore()
 }
 
 export class Table {
@@ -147,7 +193,7 @@ export class Table {
     plane('foot',slab,-47,96)
     plane('slate',slab,-48)
     plane('ember',frame,-46)
-    plane('fascia',frame,-6,22)
+    this.fascia=plane('fascia',frame,-6,22)
     plane('trim',frame,-7)
     plane('edge',wood,0,8)
     plane('base',wood,0)
@@ -182,9 +228,27 @@ export class Table {
   setPaper(paper) {
     if(this.paper===paper) return
     this.paper=paper
+    this.fascia.style.height=paper?'42px':'22px'
     this.repaint?.()
   }
   position(view) {
     for(const {el,z,front} of this.planes) el.style.transform=view.matrix(z,front)
   }
+}
+
+// Side elevation of the stone base, including the bevels at both edges.
+export function stoneFace(c,img) {
+  const finish=c.createLinearGradient(0,0,0,96)
+  for(const [at,color] of [[0,'#eee7ce'],[.07,'#b2b09e'],[.1,'#888879'],[.14,'#aba996'],
+    [.65,'#929483'],[.82,'#828372'],[.85,'#c1bca4'],[.88,'#68695c'],[1,'#56564b']])
+    finish.addColorStop(at,color)
+  c.fillStyle=finish
+  c.fillRect(-slab,0,slab*2,96)
+  if(img?.naturalWidth) {
+    c.globalAlpha=.2
+    c.drawImage(img,-slab,-240,slab*2,slab*2)
+    c.globalAlpha=1
+  }
+  c.fillStyle=gradient(c,slab,['#32392d66','#fff3cb22','#fff3cb40','#fff3cb08','#38352960'])
+  c.fillRect(-slab,0,slab*2,96)
 }
