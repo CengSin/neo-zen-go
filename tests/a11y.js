@@ -560,8 +560,8 @@ try {
   }))
   const mixBtn=await readBtn('mix')
   assert.equal(mixBtn.text,'设置')
-  assert.equal(mixBtn.aria,'设置：音效与动效')
-  assert.equal(mixBtn.title,'设置：音效与动效')
+  assert.equal(mixBtn.aria,'设置：背景主题、音效与动效')
+  assert.equal(mixBtn.title,'设置：背景主题、音效与动效')
 
   const cam3d=await readBtn('camera')
   assert.equal(cam3d.text,'2D')

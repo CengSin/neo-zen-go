@@ -55,6 +55,23 @@ try {
     return [15,84].map(p=>Array.from(ctx.getImageData(540+(p%13-6)*46.2,770+(Math.floor(p/13)-6)*46.2,1,1).data))
   })
   assert.deepEqual(await pixels(),[[22,27,28,255],[255,254,250,255]])
+  const poster=()=>image.evaluate(async img=>{
+    await img.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=img.naturalWidth
+    canvas.height=img.naturalHeight
+    canvas.getContext('2d').drawImage(img,0,0)
+    return canvas.toDataURL()
+  })
+  const original=await poster()
+  await page.keyboard.press('Escape')
+  await click('inspect')
+  await click('mix')
+  await page.getByRole('button',{name:'清雅'}).click()
+  await click('close')
+  await click('pass')
+  await report('本地双人','白胜 6.5 目',score)
+  assert.ok(await poster()===original,'Changing the room theme must preserve all poster pixels')
   await page.keyboard.press('Escape')
   await click('correct')
   await page.keyboard.press('Enter')
