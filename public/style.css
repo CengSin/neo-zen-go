@@ -64,6 +64,16 @@ input[type=range]:focus-visible {outline:1px solid #efcf97;outline-offset:2px;bo
 #room {
  background:linear-gradient(180deg,#060c10b0,#0a121778 34%,#09111594 78%,#04080bc9),url(mountains.webp) center/100% 100% no-repeat,#141d22;
 }
+#room.paper {
+ background-image:linear-gradient(180deg,#faf4e6aa,#faf4e614 22%,#faf4e6ae 50%,#faf4e6dc 76%,#faf4e677),url(mountains.webp);
+ background-color:#88a6a8;
+ background-blend-mode:normal,screen;
+}
+.paper #back {opacity:.25}
+.paper #match {color:#203c40;text-shadow:0 1px 3px #fff9}
+.paper #hud .glass,.paper #message {background-color:#172629df}
+.paper:not(.covering,.covered) #show {background:#26393b;opacity:1}
+#content #backgroundTheme [aria-pressed=true]::before {content:"✓" / "";font-weight:bold}
 #back,#vapor {pointer-events:none}
 #room.covering #hud,#room.covering #show {opacity:0;transition:opacity .65s ease-out}
 #room.covered #hud,#room.covered #show {opacity:0}

@@ -70,7 +70,7 @@ function setThinking(turn) {
   aiThinkingTurn=turn
   syncTurnBadges(current().turn)
 }
-function buildToggleGroup(legendText,names,selected,select) {
+function buildToggleGroup(legendText,names,selected,select,onChange=preferencesChanged) {
   const group=document.createElement('fieldset')
   group.className='setting-group'
   const legend=document.createElement('legend')
@@ -84,7 +84,7 @@ function buildToggleGroup(legendText,names,selected,select) {
     const el=document.createElement('button')
     el.type='button'
     el.textContent=name
-    el.onclick=()=>{select(i);refresh();preferencesChanged()}
+    el.onclick=()=>{select(i);refresh();onChange?.()}
     row.append(el)
   })
   group.append(legend,row)
@@ -831,7 +831,12 @@ function preferencesChanged() {
 function effects() {
   openPanel('画面与音效','')
   const content=$('content')
+  const theme=buildToggleGroup('背景主题',['水墨','清雅'],
+    i=>Boolean(i)===room.classList.contains('paper'),
+    i=>room.classList.toggle('paper',Boolean(i)),null)
+  theme.id='backgroundTheme'
   content.append(
+    theme,
     buildToggleGroup('音效开关',['音效开启','静音'],i=>Boolean(i)===settings.mute,i=>{settings.mute=Boolean(i)}),
     buildRangeSlider('总音量',0,100,1,settings.volume,'%',v=>{settings.volume=v;preferencesChanged()}),
     buildToggleGroup('环境音',['环境开启','环境关闭'],i=>(i===0)===settings.ambient,i=>{settings.ambient=i===0}),
